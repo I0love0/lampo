@@ -51,6 +51,7 @@ async function loadUnits() {
       const el = document.createElement("div");
       el.className = "unit";
       el.dataset.unit = u.name;
+      el.dataset.cat = u.category;
       el.setAttribute("role", "button");
       el.setAttribute("aria-pressed", "false");
       el.setAttribute("tabindex", "0");
@@ -93,6 +94,10 @@ function addFinding(d) {
   tb.appendChild(tr);
 }
 
+function markRunning(cat, on) {
+  document.querySelectorAll('.unit[data-cat="' + cat + '"]').forEach((u) => u.classList.toggle("running", on));
+}
+
 function showFlag(v) {
   const b = $("flag-banner");
   b.textContent = "FLAG · " + v;
@@ -107,10 +112,12 @@ function onEvent(ev) {
     case "unit_start":
       logLine("▸ " + (CAT_IT[d.category] || d.category));
       $("target-kind").textContent = "scansione: " + (CAT_IT[d.category] || d.category);
+      markRunning(d.category, true);
       break;
     case "tool_start": logLine("  $ " + (d.cmd || []).join(" "), "ev-tool"); break;
     case "finding": logLine("  [" + d.category + "] " + d.value, "ev-find"); addFinding(d); break;
     case "flag": logLine("  ⚡ FLAG " + d.value, "ev-flag"); showFlag(d.value); break;
+    case "unit_done": markRunning(d.category, false); break;
     case "done": finish(d); break;
   }
 }
