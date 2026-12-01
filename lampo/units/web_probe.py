@@ -16,6 +16,7 @@ from urllib.parse import urlparse
 from lampo.context import TargetKind
 from lampo.flags import validated_flags_from_output
 from lampo.provenance import Finding
+from lampo.proxy import proxy_args
 from lampo.units import BaseUnit, register
 
 _STATUS_RE = re.compile(r"^\s*(\d{3})\b")
@@ -63,7 +64,7 @@ class WebProbeUnit(BaseUnit):
         findings: list[Finding] = []
 
         # 1) fingerprint
-        whatweb = ["whatweb", url]
+        whatweb = ["whatweb", url, *proxy_args("whatweb", ctx.config.proxy)]
         if cookie:
             whatweb += ["--cookie", cookie]
         res = await ctx.runner.run(whatweb, timeout=120)
@@ -78,7 +79,8 @@ class WebProbeUnit(BaseUnit):
         # 2) content discovery
         wl = ctx.wordlists.get("web_dirs", ctx.config.wl_tier()) if ctx.wordlists else None
         if wl is not None:
-            ferox = ["feroxbuster", "-u", url, "-w", str(wl), "--silent", *auth]
+            ferox = ["feroxbuster", "-u", url, "-w", str(wl), "--silent", *auth,
+                     *proxy_args("feroxbuster", ctx.config.proxy)]
             if cookie:
                 ferox += ["-b", cookie]
             res = await ctx.runner.run(ferox, timeout=600)
@@ -98,7 +100,7 @@ class WebProbeUnit(BaseUnit):
                 findings += self._flags(ctx, res.stdout, "feroxbuster", ferox, ref)
 
         # 3) vuln scan
-        nuclei = ["nuclei", "-u", url, *auth]
+        nuclei = ["nuclei", "-u", url, *auth, *proxy_args("nuclei", ctx.config.proxy)]
         if cookie:
             nuclei += ["-H", f"Cookie: {cookie}"]
         res = await ctx.runner.run(nuclei, timeout=600)
