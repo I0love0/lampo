@@ -1,0 +1,85 @@
+"""Entry point CLI: `lampo <bersaglio> [opzioni]`.
+
+Costruisce config + ctx, scopre le unit, lancia il motore, scrive il report e
+stampa il flag. Exit 0 con flag, 2 senza. Nessun output generato da IA.
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import re
+import sys
+from pathlib import Path
+
+from lampo import assist
+from lampo.config import DEFAULT_FLAG_RE, Level, RunConfig
+from lampo.context import Ctx
+from lampo.detect import detect_target
+from lampo.flags import FlagMatcher
+from lampo.provenance import Store
+from lampo.report import Reporter
+from lampo.runner import ToolRunner
+from lampo.scheduler import Engine
+from lampo.units import discover
+from lampo.wordlists import WordlistIndex
+
+
+def _safe(s: str) -> str:
+    return re.sub(r"[^A-Za-z0-9._-]", "_", s)[:60] or "target"
+
+
+def _parse(argv):
+    p = argparse.ArgumentParser(prog="lampo", description="Risolutore CTF deterministico (web/crypto/servizi)")
+    p.add_argument("target", help="IP, host, URL, file o blob")
+    p.add_argument("--level", choices=[lv.value for lv in Level], default=Level.SOLVE.value)
+    p.add_argument("--max-time", type=int, default=None, help="deadline in secondi (report anytime)")
+    p.add_argument("--flag-format", default=DEFAULT_FLAG_RE)
+    p.add_argument("--cookie", default=None)
+    p.add_argument("--header", action="append", default=[])
+    p.add_argument("--creds", default=None)
+    p.add_argument("--port", type=int, default=None)
+    p.add_argument("--path", default=None)
+    p.add_argument("--url", default=None)
+    p.add_argument("-o", "--outdir", default=None)
+    return p.parse_args(argv)
+
+
+def main(argv=None) -> int:
+    ns = _parse(argv)
+    target = detect_target(ns.target)
+    outdir = Path(ns.outdir) if ns.outdir else Path("reports") / _safe(ns.target)
+
+    cfg = RunConfig.for_level(
+        Level(ns.level),
+        outdir=outdir,
+        max_time=ns.max_time,
+        flag_format=ns.flag_format,
+        cookie=ns.cookie,
+        header=ns.header,
+        creds=ns.creds,
+        port=ns.port,
+        path=ns.path,
+        url=ns.url,
+    )
+    store = Store(outdir)
+    ctx = Ctx(
+        target, cfg, store, ToolRunner(cache={}), WordlistIndex.discover(),
+        FlagMatcher(cfg.flag_format),
+    )
+
+    registry = discover()
+    result = asyncio.run(Engine(registry, cfg).run(ctx))
+
+    assist.rank(store.all())  # seam muto, no-op di default
+    Reporter().write(store, result, outdir)
+
+    if result.flag:
+        print(result.flag)
+        return 0
+    print("flag: non disponibile")
+    return 2
+
+
+if __name__ == "__main__":  # pragma: no cover
+    raise SystemExit(main(sys.argv[1:]))
