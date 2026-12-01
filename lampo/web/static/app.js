@@ -5,6 +5,10 @@ const CAT_IT = {
   crypto: "Crypto", encoding: "Encoding", web: "Web", services: "Servizi",
   stego: "Stego", forensics: "Forensics", binary: "Binary", flag: "Flag",
 };
+const CAT_COLOR = {
+  crypto: "#5ef0ff", encoding: "#46e0c8", web: "#a77bff", services: "#6aa8ff",
+  stego: "#ff78c8", forensics: "#ffbe5c", binary: "#b6e24a", flag: "#58e6a0",
+};
 
 const selected = new Set();
 let currentRun = null;
@@ -42,6 +46,7 @@ async function loadUnits() {
   for (const cat of Object.keys(byCat)) {
     const sec = document.createElement("div");
     sec.className = "section";
+    sec.style.setProperty("--cat", CAT_COLOR[cat] || "#a77bff");
     const h = document.createElement("header");
     h.innerHTML = `<span class="tick"></span>${CAT_IT[cat] || cat}`;
     sec.appendChild(h);
@@ -86,6 +91,7 @@ function resetView(targetName) {
 function addFinding(d) {
   const tb = $("findings").querySelector("tbody");
   const tr = document.createElement("tr");
+  tr.style.setProperty("--cat", CAT_COLOR[d.category] || "transparent");
   for (const k of ["value", "category", "tool"]) {
     const td = document.createElement("td");
     td.textContent = d[k] != null ? String(d[k]) : "";
