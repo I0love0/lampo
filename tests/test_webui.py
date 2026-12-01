@@ -216,3 +216,12 @@ def test_runmanager_applies_wordlist_opts(tmp_path, monkeypatch):
     asyncio.run(scenario())
     assert seen["tier"] == "large"
     assert seen["overrides"].get("passwords") == Path("/tmp/p.txt")
+
+
+def test_index_and_app_have_wordlist_controls(tmp_path):
+    client = _client(tmp_path)
+    html = client.get("/").text
+    assert 'id="tier"' in html
+    assert 'id="wordlists"' in html
+    app_js = client.get("/static/app.js").text
+    assert "/api/wordlists" in app_js

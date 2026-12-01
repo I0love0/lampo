@@ -26,6 +26,12 @@
         <option value="solve" selected>solve</option>
         <option value="aggressive">aggressive</option>
       </select>
+      <select id="tier" title="scaglione wordlist">
+        <option value="">tier auto</option>
+        <option value="small">small</option>
+        <option value="medium">medium</option>
+        <option value="large">large</option>
+      </select>
       <input id="flag_format" type="text" autocomplete="off" placeholder="formato flag" title="regex del flag">
       <details class="adv">
         <summary>contesto</summary>
@@ -49,6 +55,13 @@
           <div id="target-name" class="tname">—</div>
           <div id="target-kind" class="tkind">in attesa</div>
           <div id="flag-banner" class="flag hidden"></div>
+        </div>
+      </div>
+      <div class="panel wl">
+        <h2>Wordlist</h2>
+        <div class="body">
+          <input id="wl-add" type="text" autocomplete="off" placeholder="aggiungi cartella (percorso)">
+          <div id="wordlists" class="wl-list" aria-live="polite"></div>
         </div>
       </div>
     </aside>

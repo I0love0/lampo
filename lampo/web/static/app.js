@@ -139,12 +139,47 @@ function finish(d) {
   if (currentRun) { const l = $("report-link"); l.href = "/api/report/" + currentRun; l.classList.remove("hidden"); }
 }
 
+async function loadWordlists() {
+  const host = $("wordlists");
+  if (!host) return;
+  let roles = [];
+  try {
+    roles = await (await fetch("/api/wordlists")).json();
+  } catch { return; }
+  host.innerHTML = "";
+  for (const r of roles) {
+    const cur = r.file ? r.file.split("/").pop() : "non disponibile";
+    const tiers = (r.tiers && r.tiers.length) ? r.tiers.join("·") : "—";
+    const row = document.createElement("div");
+    row.className = "wl-row";
+    row.innerHTML =
+      `<div class="wl-head"><span class="wl-role">${r.role}</span>` +
+      `<span class="wl-tiers">${tiers}</span></div>` +
+      `<div class="wl-cur" title="${r.file || ""}">${cur}</div>`;
+    const ov = document.createElement("input");
+    ov.type = "text";
+    ov.className = "wl-ov";
+    ov.dataset.role = r.role;
+    ov.autocomplete = "off";
+    ov.placeholder = "override (percorso file)";
+    row.appendChild(ov);
+    host.appendChild(row);
+  }
+}
+
 function collectOpts() {
   const o = { level: $("level").value };
+  const tier = $("tier") ? $("tier").value : ""; if (tier) o.tier = tier;
   const ff = $("flag_format").value.trim(); if (ff) o.flag_format = ff;
   const mt = $("max_time").value.trim(); if (mt) o.max_time = parseInt(mt, 10);
   for (const k of ["cookie", "creds", "path"]) { const v = $(k).value.trim(); if (v) o[k] = v; }
   const h = $("header").value.trim(); if (h) o.header = [h];
+  const wl = {};
+  document.querySelectorAll("#wordlists .wl-ov").forEach((i) => {
+    const v = i.value.trim(); if (v) wl[i.dataset.role] = v;
+  });
+  if (Object.keys(wl).length) o.wordlists = wl;
+  const addDir = $("wl-add") ? $("wl-add").value.trim() : ""; if (addDir) o.wordlist_dirs = [addDir];
   return o;
 }
 
@@ -195,3 +230,4 @@ $("file").addEventListener("change", () => {
 });
 
 loadUnits();
+loadWordlists();

@@ -202,3 +202,24 @@ td { word-break: break-word; }
 @media (prefers-reduced-motion: reduce) {
   .aurora::after, .bolt, .flag, .unit.running .u-name::after { animation: none !important; }
 }
+
+/* ---- pannello wordlist (opzioni per-run) ---- */
+.panel.wl .body { display: grid; gap: 10px; }
+#wl-add {
+  width: 100%; background: var(--panel-solid); border: 1px solid var(--line);
+  color: var(--ink); border-radius: 9px; padding: 8px 11px; font: inherit;
+}
+#wl-add::placeholder { color: var(--faint); }
+#wl-add:focus { outline: 2px solid var(--bolt); outline-offset: 1px; border-color: var(--bolt); }
+.wl-list { display: grid; gap: 9px; }
+.wl-row { border: 1px solid var(--line); border-radius: 11px; padding: 9px 11px; display: grid; gap: 6px; }
+.wl-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.wl-role { font-family: var(--display); font-weight: 600; font-size: 12px; color: var(--ink); }
+.wl-tiers { color: var(--muted); font-size: 10px; letter-spacing: .03em; }
+.wl-cur { color: var(--muted); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wl-ov {
+  width: 100%; background: rgba(0, 0, 0, .25); border: 1px solid var(--line);
+  color: var(--ink); border-radius: 8px; padding: 6px 9px; font: inherit; font-size: 12px;
+}
+.wl-ov::placeholder { color: var(--faint); }
+.wl-ov:focus { outline: 1px solid var(--bolt); border-color: var(--bolt); }
