@@ -86,7 +86,7 @@ class WordlistIndex:
         return cls(list(roots) if roots is not None else DEFAULT_DIRS)
 
     @classmethod
-    def from_config(cls, extra_dirs=None, config_path=None) -> "WordlistIndex":
+    def from_config(cls, extra_dirs=None, config_path=None, extra_overrides=None) -> "WordlistIndex":
         dirs: list[Path] = list(DEFAULT_DIRS)
         overrides: dict[str, str] = {}
         path = Path(config_path) if config_path else DEFAULT_CONFIG
@@ -105,6 +105,9 @@ class WordlistIndex:
                 overrides.update({k: str(v) for k, v in raw_roles.items() if isinstance(v, str)})
         if extra_dirs:
             dirs.extend(Path(d) for d in extra_dirs)
+        # override per-run (GUI/chiamante): vincono sul toml, valori non-stringa ignorati
+        if isinstance(extra_overrides, dict):
+            overrides.update({k: str(v) for k, v in extra_overrides.items() if isinstance(v, str)})
         return cls(dirs, overrides)
 
     def get(self, role: str, tier: str = "small") -> Path | None:

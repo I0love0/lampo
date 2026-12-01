@@ -39,3 +39,14 @@ def test_from_config_tolerates_bad_types(tmp_path):
     cfg.write_text("dirs = 5\n[roles]\npasswords = 7\n")  # dirs int, override non-stringa
     idx2 = WordlistIndex.from_config(config_path=cfg)  # non deve sollevare
     assert "passwords" not in idx2.overrides
+
+
+def test_from_config_extra_overrides_win(tmp_path):
+    custom = tmp_path / "c.txt"
+    custom.write_text("x\n")
+    (tmp_path / "toml.txt").write_text("y\n")
+    cfg = tmp_path / "wl.toml"
+    cfg.write_text(f'[roles]\npasswords = "{tmp_path / "toml.txt"}"\n')
+    idx = WordlistIndex.from_config(config_path=cfg, extra_overrides={"passwords": str(custom), "bad": 7})
+    assert str(idx.get("passwords", "small")) == str(custom)  # extra_overrides vince sul toml
+    assert "bad" not in idx.overrides
