@@ -34,6 +34,8 @@ def _parse(argv):
     p = argparse.ArgumentParser(prog="lampo", description="Risolutore CTF deterministico (web/crypto/servizi)")
     p.add_argument("target", help="IP, host, URL, file o blob")
     p.add_argument("--level", choices=[lv.value for lv in Level], default=Level.SOLVE.value)
+    p.add_argument("--tier", choices=["small", "medium", "large"], default=None,
+                   help="scaglione wordlist (default: dal livello)")
     p.add_argument("--max-time", type=int, default=None, help="deadline in secondi (report anytime)")
     p.add_argument("--flag-format", default=DEFAULT_FLAG_RE)
     p.add_argument("--cookie", default=None)
@@ -61,6 +63,7 @@ def main(argv=None) -> int:
     cfg = RunConfig.for_level(
         Level(ns.level),
         outdir=outdir,
+        tier=ns.tier,
         max_time=ns.max_time,
         flag_format=ns.flag_format,
         cookie=ns.cookie,

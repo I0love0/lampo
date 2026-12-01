@@ -76,7 +76,7 @@ class WebProbeUnit(BaseUnit):
             findings += self._flags(ctx, res.stdout, "whatweb", whatweb, ref)
 
         # 2) content discovery
-        wl = ctx.wordlists.get("web_dirs", "small") if ctx.wordlists else None
+        wl = ctx.wordlists.get("web_dirs", ctx.config.wl_tier()) if ctx.wordlists else None
         if wl is not None:
             ferox = ["feroxbuster", "-u", url, "-w", str(wl), "--silent", *auth]
             if cookie:

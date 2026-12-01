@@ -48,6 +48,16 @@ class RunConfig:
     submit_token: str | None = None
     # run selettiva (GUI): se valorizzata, esegue solo queste unit (forzate)
     select_units: list[str] | None = None
+    # tier wordlist globale per-run (GUI/CLI): se valido vince sul tier da livello
+    tier: str | None = None
+
+    _TIERS = ("small", "medium", "large")
+
+    def wl_tier(self) -> str:
+        """Scaglione wordlist effettivo: `tier` se valido, altrimenti dal livello."""
+        if self.tier in self._TIERS:
+            return self.tier
+        return "large" if self.level is Level.AGGRESSIVE else "small"
 
     @classmethod
     def for_level(cls, level: Level, **over) -> "RunConfig":
