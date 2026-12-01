@@ -16,7 +16,7 @@ from lampo.web.runner import RunActiveError, RunManager
 
 _MAX_UPLOAD = 50 * 1024 * 1024
 _RUN_OPT_KEYS = ("level", "flag_format", "cookie", "header", "creds", "port", "path", "url", "max_time", "units",
-                 "tier", "wordlists", "wordlist_dirs")
+                 "tier", "wordlists", "wordlist_dirs", "proxy")
 
 _UNIT_INFO = {
     "DecoderChainUnit": ("Decoder a catena", "Sbuccia base64/base32/hex/rot… fino al flag"),

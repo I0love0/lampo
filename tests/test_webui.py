@@ -234,3 +234,43 @@ def test_api_run_tolerates_bad_wordlist_dirs(tmp_path):
         "wordlist_dirs": [5, str(tmp_path)],
     })
     assert r.status_code == 200
+
+
+# ---- Phase C: proxy upstream (Burp) nella GUI ----
+
+def test_api_run_forwards_proxy_key():
+    import lampo.web.app as app_mod
+    assert "proxy" in app_mod._RUN_OPT_KEYS
+
+
+def test_runmanager_applies_proxy_opt(tmp_path, monkeypatch):
+    import lampo.web.runner as R
+    from lampo.scheduler import RunResult
+
+    seen = {}
+
+    class FakeEngine:
+        def __init__(self, *a, **k):
+            pass
+
+        async def run(self, ctx):
+            seen["proxy"] = ctx.config.proxy
+            return RunResult([], None, False)
+
+    monkeypatch.setattr(R, "Engine", FakeEngine)
+    rm = R.RunManager(base_outdir=tmp_path)
+
+    async def scenario():
+        rid = await rm.start("10.0.0.9", {"proxy": "127.0.0.1:8080", "flag_format": r"flag\{[^}]+\}"})
+        await rm.runs[rid].finished.wait()
+
+    asyncio.run(scenario())
+    assert seen["proxy"] == "http://127.0.0.1:8080"
+
+
+def test_index_and_app_have_proxy_control(tmp_path):
+    client = _client(tmp_path)
+    html = client.get("/").text
+    assert 'id="proxy"' in html
+    app_js = client.get("/static/app.js").text
+    assert "proxy" in app_js

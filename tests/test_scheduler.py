@@ -3,7 +3,7 @@ import asyncio
 from lampo.scheduler import Engine
 from lampo.units import UnitRegistry, BaseUnit
 from lampo.provenance import Finding, Store
-from lampo.config import RunConfig, Level
+from lampo.config import DEFAULT_FLAG_RE, RunConfig, Level
 from lampo.flags import FlagMatcher
 from lampo.context import Ctx, Target, TargetKind
 
@@ -172,6 +172,68 @@ def test_cancel_engine_kills_inflight_subprocess(tmp_path):
     leftover = subprocess.run(["pgrep", "-f", "sleep 4"], capture_output=True, text=True).stdout.strip()
     assert dt < 1.5          # il cancel chiude in fretta, non aspetta i 4s
     assert leftover == ""    # nessun sottoprocesso orfano
+
+
+# ---- Phase C: guard di raggiungibilita' del proxy ----
+
+class _EmptyRegistry:
+    """Registry minimale: nessuna unit applicabile (la run non lancia nulla)."""
+
+    def applicable(self, ctx):
+        return []
+
+    def select(self, names):
+        return []
+
+
+def _ctx_blob(tmp_path, **cfgover):
+    from lampo.runner import ToolRunner
+    from lampo.wordlists import WordlistIndex
+
+    cfg = RunConfig.for_level(Level.SOLVE, outdir=tmp_path, **cfgover)
+    ctx = Ctx(
+        Target("blob", TargetKind.BLOB), cfg, Store(tmp_path),
+        ToolRunner(cache={}), WordlistIndex.discover([]), FlagMatcher(DEFAULT_FLAG_RE),
+    )
+    return ctx
+
+
+def test_proxy_unreachable_emits_meta_finding(tmp_path):
+    events = []
+    ctx = _ctx_blob(tmp_path, proxy="127.0.0.1:1")  # porta chiusa
+    engine = Engine(_EmptyRegistry(), ctx.config, emit=lambda e: events.append(e))
+    res = asyncio.run(engine.run(ctx))
+
+    metas = [f for f in res.findings if "proxy non raggiungibile" in f.value]
+    assert metas
+    assert metas[0].source == "META"
+    assert metas[0].tool == "proxy"
+    assert "127.0.0.1:1" in metas[0].value  # host:porta calcolati dal proxy
+    assert any(
+        e.kind == "finding" and "proxy non raggiungibile" in (e.data.get("value") or "")
+        for e in events
+    )
+
+
+def test_proxy_reachable_no_meta_finding(tmp_path):
+    async def scenario():
+        server = await asyncio.start_server(lambda r, w: None, "127.0.0.1", 0)
+        port = server.sockets[0].getsockname()[1]
+        try:
+            ctx = _ctx_blob(tmp_path, proxy=f"127.0.0.1:{port}")
+            return await Engine(_EmptyRegistry(), ctx.config).run(ctx)
+        finally:
+            server.close()
+            await server.wait_closed()
+
+    res = asyncio.run(scenario())
+    assert not any("proxy non raggiungibile" in f.value for f in res.findings)
+
+
+def test_proxy_none_no_meta_finding(tmp_path):
+    ctx = _ctx_blob(tmp_path)
+    res = asyncio.run(Engine(_EmptyRegistry(), ctx.config).run(ctx))
+    assert not any("proxy non raggiungibile" in f.value for f in res.findings)
 
 
 def test_select_units_forces_chosen(tmp_path):

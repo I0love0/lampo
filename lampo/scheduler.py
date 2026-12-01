@@ -17,6 +17,7 @@ from dataclasses import dataclass
 
 from lampo.events import Event
 from lampo.provenance import Finding
+from lampo.proxy import proxy_reachable
 
 COSTLY = 3  # soglia: unit con cost >= COSTLY sono "costose" (annullabili su flag)
 
@@ -44,6 +45,19 @@ class Engine:
         def emit_ev(kind, **data):
             if self._emit is not None:
                 self._emit(Event(kind, data))
+
+        # Guard "soft" del proxy: se e' impostato ma non in ascolto (Burp spento),
+        # lo segnala come nota META e prosegue comunque la run.
+        if ctx.config.proxy and not await proxy_reachable(ctx.config.proxy):
+            hostport = ctx.config.proxy.split("://", 1)[-1]
+            f = Finding(
+                value=f"proxy non raggiungibile — avvia Burp su {hostport}",
+                category="meta", tool="proxy", command="", output_ref=None,
+                rationale="proxy impostato ma non raggiungibile", source="META",
+                ts=time.time(),
+            )
+            ctx.store.add(f)
+            emit_ev("finding", value=f.value, category=f.category, tool=f.tool)
 
         deadline: float | None = None
         if self.config.max_time is not None:
