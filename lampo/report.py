@@ -9,6 +9,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from lampo.handoff import handoffs
+
 KNOWN_CATEGORIES = ["flag", "services", "web", "crypto", "encoding", "stego", "forensics", "binary"]
 
 
@@ -19,7 +21,7 @@ class Reporter:
         findings = store.all()
 
         md_path = outdir / "report.md"
-        md_path.write_text(self._markdown(findings, result), encoding="utf-8")
+        md_path.write_text(self._markdown(store, findings, result), encoding="utf-8")
 
         json_path = outdir / "report.json"
         json_path.write_text(
@@ -36,7 +38,7 @@ class Reporter:
         )
         return {"md": md_path, "json": json_path}
 
-    def _markdown(self, findings, result) -> str:
+    def _markdown(self, store, findings, result) -> str:
         lines = ["# Report lampo", ""]
         lines.append(f"**Flag:** {result.flag if result.flag else 'non disponibile'}")
         lines.append("")
@@ -65,6 +67,18 @@ class Reporter:
             lines.append(f"## {cat}")
             for f in items:
                 lines.append(f"- **{f.value}** — {f.rationale} (comando: `{f.command}`)")
+            lines.append("")
+
+        hs = handoffs(store)
+        if hs:
+            lines.append("## Prossimi passi manuali")
+            for h in hs:
+                line = f"- **{h.tool}** ({h.category}): {h.hint}"
+                if h.url:
+                    line += f" `{h.url}`"
+                elif h.command:
+                    line += f" `{h.command}`"
+                lines.append(line)
             lines.append("")
 
         return "\n".join(lines)
