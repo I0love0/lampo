@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-KNOWN_CATEGORIES = ["flag", "services", "web", "crypto"]
+KNOWN_CATEGORIES = ["flag", "services", "web", "crypto", "encoding", "stego", "forensics", "binary"]
 
 
 class Reporter:

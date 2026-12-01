@@ -12,7 +12,15 @@ from importlib import import_module
 from lampo.provenance import Finding
 
 # Moduli che contengono unit; importarli li auto-registra nel registry globale.
-_UNIT_MODULES = ("crypto_decoders", "services_scan", "web_probe")
+_UNIT_MODULES = (
+    "crypto_decoders",
+    "services_scan",
+    "web_probe",
+    "encoding",
+    "stego",
+    "forensics",
+    "binary",
+)
 
 
 class BaseUnit:
