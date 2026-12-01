@@ -17,36 +17,56 @@
       <span class="mark">lampo</span>
       <span class="kicker">risolutore CTF</span>
     </div>
-    <div class="launch">
-      <input id="target" type="text" autocomplete="off" placeholder="IP · host · URL · blob · hash…">
-      <input id="file" type="file" hidden>
-      <label for="file" class="file" id="file-label">File</label>
-      <select id="level" title="livello">
+
+    <form class="launch" autocomplete="off">
+      <div class="target-field">
+        <input id="target" type="text" autocomplete="off" aria-label="Bersaglio da risolvere"
+               placeholder="IP · host · URL · blob · hash…">
+        <input id="file" type="file" hidden>
+        <label for="file" class="file" id="file-label" title="carica un file come bersaglio">File</label>
+      </div>
+
+      <select id="level" aria-label="livello di invasività" title="livello di invasività">
         <option value="safe">safe</option>
         <option value="solve" selected>solve</option>
         <option value="aggressive">aggressive</option>
       </select>
-      <select id="tier" title="scaglione wordlist">
-        <option value="">tier auto</option>
-        <option value="small">small</option>
-        <option value="medium">medium</option>
-        <option value="large">large</option>
-      </select>
-      <input id="proxy" type="text" autocomplete="off" placeholder="proxy (es. 127.0.0.1:8080)" title="instrada i tool HTTP via proxy (Burp)">
-      <label class="burp" title="instrada i tool HTTP via Burp su 127.0.0.1:8080"><input id="burp" type="checkbox"> via Burp</label>
-      <input id="flag_format" type="text" autocomplete="off" placeholder="formato flag" title="regex del flag">
-      <details class="adv">
-        <summary>contesto</summary>
-        <div class="advbox">
-          <input id="cookie" placeholder="cookie">
-          <input id="header" placeholder="header (Nome: valore)">
-          <input id="creds" placeholder="creds (user:pass)">
-          <input id="path" placeholder="path">
-          <input id="max_time" type="number" min="0" placeholder="max tempo (s)">
+
+      <details class="opts">
+        <summary title="opzioni avanzate">Opzioni</summary>
+        <div class="optsbox" role="group" aria-label="opzioni avanzate">
+          <label class="of">
+            <span>scaglione wordlist</span>
+            <select id="tier">
+              <option value="">automatico (dal livello)</option>
+              <option value="small">small</option>
+              <option value="medium">medium</option>
+              <option value="large">large</option>
+            </select>
+          </label>
+          <label class="of">
+            <span>proxy HTTP (es. Burp)</span>
+            <input id="proxy" type="text" autocomplete="off" placeholder="127.0.0.1:8080">
+          </label>
+          <label class="burp" title="instrada i tool HTTP via Burp su 127.0.0.1:8080">
+            <input id="burp" type="checkbox"> instrada via Burp (127.0.0.1:8080)
+          </label>
+          <label class="of">
+            <span>formato flag (regex)</span>
+            <input id="flag_format" type="text" autocomplete="off" placeholder="flag\{…\}">
+          </label>
+          <div class="of-sep">contesto autenticazione</div>
+          <label class="of"><span>cookie</span><input id="cookie" type="text" placeholder="nome=valore"></label>
+          <label class="of"><span>header</span><input id="header" type="text" placeholder="Nome: valore"></label>
+          <label class="of"><span>credenziali</span><input id="creds" type="text" placeholder="utente:password"></label>
+          <label class="of"><span>path</span><input id="path" type="text" placeholder="/percorso"></label>
+          <label class="of"><span>max tempo</span><input id="max_time" type="number" min="0" placeholder="secondi"></label>
         </div>
       </details>
-      <span id="status" class="status">pronto</span>
-    </div>
+
+      <button id="run-all" class="go" type="button" title="avvia tutte le unit applicabili al bersaglio">⚡ Avvia</button>
+      <span id="status" class="status" role="status" aria-live="polite">pronto</span>
+    </form>
   </header>
 
   <main class="grid">
@@ -62,7 +82,7 @@
       <div class="panel wl">
         <h2>Wordlist</h2>
         <div class="body">
-          <input id="wl-add" type="text" autocomplete="off" placeholder="aggiungi cartella (percorso)">
+          <input id="wl-add" type="text" autocomplete="off" aria-label="aggiungi cartella wordlist" placeholder="aggiungi cartella (percorso)">
           <div id="wordlists" class="wl-list" aria-live="polite"></div>
         </div>
       </div>
@@ -70,8 +90,8 @@
 
     <section class="col main">
       <div class="actions">
-        <button id="run-all" class="go">Avvia tutto</button>
-        <button id="run-sel" class="go ghost">Avvia selezionati</button>
+        <p class="actions-hint">Clicca <b>⚡ Avvia</b> per un run completo, oppure seleziona qui sotto delle unità per un run mirato.</p>
+        <button id="run-sel" class="go ghost" disabled>Avvia selezionati</button>
         <button id="cancel" class="stop" disabled>Annulla</button>
         <span id="selcount" class="selcount"></span>
       </div>
@@ -81,10 +101,10 @@
     <aside class="col feed">
       <div class="panel grow">
         <h2>Live</h2>
-        <pre id="log" class="log"></pre>
+        <pre id="log" class="log" aria-live="polite" tabindex="0"></pre>
       </div>
       <div class="panel">
-        <h2>Risultati <a id="report-link" class="report hidden" target="_blank" rel="noopener">report</a></h2>
+        <h2>Risultati <a id="report-link" class="report hidden" target="_blank" rel="noopener">report ↗</a></h2>
         <div class="tablewrap">
           <table id="findings">
             <thead><tr><th>valore</th><th>cat.</th><th>tool</th></tr></thead>

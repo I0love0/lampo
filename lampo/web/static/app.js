@@ -4,10 +4,12 @@ const $ = (id) => document.getElementById(id);
 const CAT_IT = {
   crypto: "Crypto", encoding: "Encoding", web: "Web", services: "Servizi",
   stego: "Stego", forensics: "Forensics", binary: "Binary", flag: "Flag",
+  meta: "Nota",
 };
 const CAT_COLOR = {
   crypto: "#5ef0ff", encoding: "#46e0c8", web: "#a77bff", services: "#6aa8ff",
   stego: "#ff78c8", forensics: "#ffbe5c", binary: "#b6e24a", flag: "#58e6a0",
+  meta: "#e8873b",
 };
 
 const selected = new Set();
@@ -222,6 +224,9 @@ async function launch(unitNames) {
 }
 
 $("run-all").addEventListener("click", () => launch(null));
+// Invio nel dock di lancio = avvia tutto (il bersaglio è spesso l'ultima cosa digitata)
+const launchForm = document.querySelector(".launch");
+if (launchForm) launchForm.addEventListener("submit", (e) => { e.preventDefault(); launch(null); });
 $("run-sel").addEventListener("click", () => launch([...selected]));
 $("cancel").addEventListener("click", () => { if (currentRun) fetch("/api/cancel/" + currentRun, { method: "POST" }); });
 $("file").addEventListener("change", () => {
