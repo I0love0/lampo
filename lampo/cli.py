@@ -63,16 +63,17 @@ def main(argv=None) -> int:
         url=ns.url,
     )
     store = Store(outdir)
+    reporter = Reporter()
     ctx = Ctx(
-        target, cfg, store, ToolRunner(cache={}), WordlistIndex.discover(),
-        FlagMatcher(cfg.flag_format),
+        target, cfg, store, ToolRunner(cache={}, emit=reporter.render_event),
+        WordlistIndex.discover(), FlagMatcher(cfg.flag_format),
     )
 
     registry = discover()
-    result = asyncio.run(Engine(registry, cfg).run(ctx))
+    result = asyncio.run(Engine(registry, cfg, emit=reporter.render_event).run(ctx))
 
     assist.rank(store.all())  # seam muto, no-op di default
-    Reporter().write(store, result, outdir)
+    reporter.write(store, result, outdir)
 
     if result.flag:
         print(result.flag)

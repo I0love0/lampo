@@ -71,3 +71,15 @@ class Reporter:
 
     def render_live(self, finding) -> None:
         print(f"[{finding.category}] {finding.value} — {finding.rationale}")
+
+    def render_event(self, event) -> None:
+        """Stampa una riga concisa per un Event del motore/runner (output live)."""
+        k, d = event.kind, event.data
+        if k == "unit_start":
+            print(f"  > {d.get('category')} ...")
+        elif k == "tool_start":
+            print(f"    $ {' '.join(d.get('cmd', []))}")
+        elif k == "finding":
+            print(f"  [{d.get('category')}] {d.get('value')}")
+        elif k == "flag":
+            print(f"  == FLAG: {d.get('value')}")
