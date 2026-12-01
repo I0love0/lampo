@@ -1,119 +1,184 @@
 "use strict";
 
 const $ = (id) => document.getElementById(id);
-let currentRun = null;
-let eventSource = null;
+const CAT_IT = {
+  crypto: "Crypto", encoding: "Encoding", web: "Web", services: "Servizi",
+  stego: "Stego", forensics: "Forensics", binary: "Binary", flag: "Flag",
+};
 
-function setRunning(on) {
-  $("run-btn").disabled = on;
-  $("cancel-btn").disabled = !on;
-  $("status").textContent = on ? "in corso…" : "";
+const selected = new Set();
+let currentRun = null;
+let es = null;
+
+function setState(s) { document.body.dataset.state = s; }
+function setStatus(t) { $("status").textContent = t; }
+
+function logLine(text, cls) {
+  const log = $("log");
+  const span = document.createElement("span");
+  if (cls) span.className = cls;
+  span.textContent = text + "\n";
+  log.appendChild(span);
+  log.scrollTop = log.scrollHeight;
 }
 
-function logLine(text) {
-  const log = $("log");
-  log.textContent += text + "\n";
-  log.scrollTop = log.scrollHeight;
+function refreshSelCount() {
+  const n = selected.size;
+  $("selcount").textContent = n ? `${n} selezionat${n === 1 ? "a" : "e"}` : "niente selezionato";
+  $("run-sel").disabled = n === 0 || running();
+}
+
+function running() { return currentRun && es; }
+
+async function loadUnits() {
+  let units = [];
+  try {
+    units = await (await fetch("/api/units")).json();
+  } catch { setStatus("backend non raggiungibile"); return; }
+  const byCat = {};
+  for (const u of units) (byCat[u.category] ||= []).push(u);
+  const host = $("sections");
+  host.innerHTML = "";
+  for (const cat of Object.keys(byCat)) {
+    const sec = document.createElement("div");
+    sec.className = "section";
+    const h = document.createElement("header");
+    h.innerHTML = `<span class="tick"></span>${CAT_IT[cat] || cat}`;
+    sec.appendChild(h);
+    const list = document.createElement("div");
+    list.className = "units";
+    for (const u of byCat[cat]) {
+      const el = document.createElement("div");
+      el.className = "unit";
+      el.dataset.unit = u.name;
+      el.setAttribute("role", "button");
+      el.setAttribute("aria-pressed", "false");
+      el.setAttribute("tabindex", "0");
+      el.innerHTML =
+        `<div class="u-top"><span class="u-name">${u.label || u.name}</span><span class="u-cost">costo ${u.cost}</span></div>` +
+        `<div class="u-desc">${u.description || ""}</div>`;
+      const toggle = () => {
+        if (selected.has(u.name)) { selected.delete(u.name); el.setAttribute("aria-pressed", "false"); }
+        else { selected.add(u.name); el.setAttribute("aria-pressed", "true"); }
+        refreshSelCount();
+      };
+      el.addEventListener("click", toggle);
+      el.addEventListener("keydown", (e) => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); toggle(); } });
+      list.appendChild(el);
+    }
+    sec.appendChild(list);
+    host.appendChild(sec);
+  }
+  refreshSelCount();
+}
+
+function resetView(targetName) {
+  $("log").innerHTML = "";
+  $("findings").querySelector("tbody").innerHTML = "";
+  $("flag-banner").classList.add("hidden");
+  $("report-link").classList.add("hidden");
+  document.querySelectorAll(".unit.running").forEach((u) => u.classList.remove("running"));
+  $("target-name").textContent = targetName;
+  $("target-kind").textContent = "avvio…";
 }
 
 function addFinding(d) {
   const tb = $("findings").querySelector("tbody");
   const tr = document.createElement("tr");
-  for (const key of ["value", "category", "tool", "command"]) {
+  for (const k of ["value", "category", "tool"]) {
     const td = document.createElement("td");
-    td.textContent = d[key] != null ? String(d[key]) : "";
+    td.textContent = d[k] != null ? String(d[k]) : "";
     tr.appendChild(td);
   }
   tb.appendChild(tr);
 }
 
-function showFlag(value) {
+function showFlag(v) {
   const b = $("flag-banner");
-  b.textContent = "FLAG: " + value;
+  b.textContent = "FLAG · " + v;
   b.classList.remove("hidden");
-}
-
-function reset() {
-  $("log").textContent = "";
-  $("findings").querySelector("tbody").innerHTML = "";
-  $("flag-banner").classList.add("hidden");
-  $("report-link").classList.add("hidden");
+  setState("flag");
 }
 
 function onEvent(ev) {
-  const msg = JSON.parse(ev.data);
-  const d = msg.data || {};
-  switch (msg.kind) {
-    case "unit_start": logLine("> " + d.category + " …"); break;
-    case "tool_start": logLine("    $ " + (d.cmd || []).join(" ")); break;
-    case "finding": logLine("  [" + d.category + "] " + d.value); addFinding(d); break;
-    case "flag": logLine("  == FLAG: " + d.value); showFlag(d.value); break;
-    case "unit_done": break;
+  const m = JSON.parse(ev.data);
+  const d = m.data || {};
+  switch (m.kind) {
+    case "unit_start":
+      logLine("▸ " + (CAT_IT[d.category] || d.category));
+      $("target-kind").textContent = "scansione: " + (CAT_IT[d.category] || d.category);
+      break;
+    case "tool_start": logLine("  $ " + (d.cmd || []).join(" "), "ev-tool"); break;
+    case "finding": logLine("  [" + d.category + "] " + d.value, "ev-find"); addFinding(d); break;
+    case "flag": logLine("  ⚡ FLAG " + d.value, "ev-flag"); showFlag(d.value); break;
     case "done": finish(d); break;
   }
 }
 
 function finish(d) {
-  setRunning(false);
-  if (eventSource) { eventSource.close(); eventSource = null; }
-  if (d && d.flag) showFlag(d.flag);
-  else logLine(d && d.cancelled ? "-- annullato --" : "-- flag: non disponibile --");
-  if (currentRun) {
-    const link = $("report-link");
-    link.href = "/api/report/" + currentRun;
-    link.classList.remove("hidden");
-  }
+  if (es) { es.close(); es = null; }
+  $("cancel").disabled = true;
+  $("run-all").disabled = false;
+  refreshSelCount();
+  if (d && d.flag) { showFlag(d.flag); setStatus("flag trovato"); }
+  else { setState("idle"); setStatus(d && d.cancelled ? "annullato" : "nessun flag"); logLine(d && d.cancelled ? "— annullato —" : "— flag: non disponibile —"); }
+  $("target-kind").textContent = "fatto";
+  if (currentRun) { const l = $("report-link"); l.href = "/api/report/" + currentRun; l.classList.remove("hidden"); }
 }
 
-async function collectOpts() {
-  const opts = {};
-  const level = $("level").value; if (level) opts.level = level;
-  const ff = $("flag_format").value.trim(); if (ff) opts.flag_format = ff;
-  const mt = $("max_time").value.trim(); if (mt) opts.max_time = parseInt(mt, 10);
-  for (const k of ["cookie", "creds", "path"]) {
-    const v = $(k).value.trim(); if (v) opts[k] = v;
-  }
-  const hdr = $("header").value.trim(); if (hdr) opts.header = [hdr];
-  return opts;
+function collectOpts() {
+  const o = { level: $("level").value };
+  const ff = $("flag_format").value.trim(); if (ff) o.flag_format = ff;
+  const mt = $("max_time").value.trim(); if (mt) o.max_time = parseInt(mt, 10);
+  for (const k of ["cookie", "creds", "path"]) { const v = $(k).value.trim(); if (v) o[k] = v; }
+  const h = $("header").value.trim(); if (h) o.header = [h];
+  return o;
 }
 
 async function resolveTarget() {
-  const file = $("file").files[0];
-  if (file) {
-    const fd = new FormData();
-    fd.append("file", file);
+  const f = $("file").files[0];
+  if (f) {
+    const fd = new FormData(); fd.append("file", f);
     const r = await fetch("/api/upload", { method: "POST", body: fd });
     if (!r.ok) throw new Error("upload fallito");
-    return (await r.json()).path;
+    return { target: (await r.json()).path, name: f.name };
   }
-  return $("target").value.trim();
+  const t = $("target").value.trim();
+  return { target: t, name: t };
 }
 
-$("run-form").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  reset();
-  setRunning(true);
-  try {
-    const target = await resolveTarget();
-    if (!target) { setRunning(false); $("status").textContent = "indica un bersaglio o un file"; return; }
-    const opts = await collectOpts();
-    const r = await fetch("/api/run", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(Object.assign({ target }, opts)),
-    });
-    if (r.status === 409) { setRunning(false); $("status").textContent = "una run è già in corso"; return; }
-    if (!r.ok) throw new Error("avvio fallito");
-    currentRun = (await r.json()).run_id;
-    eventSource = new EventSource("/api/events/" + currentRun);
-    eventSource.onmessage = onEvent;
-    eventSource.onerror = () => { /* lo stream si chiude a fine run */ };
-  } catch (err) {
-    setRunning(false);
-    $("status").textContent = String(err.message || err);
-  }
+async function launch(unitNames) {
+  if (running()) return;
+  setStatus("preparo…");
+  let tgt;
+  try { tgt = await resolveTarget(); } catch (e) { setStatus(String(e.message || e)); return; }
+  if (!tgt.target) { setStatus("indica un bersaglio o un file"); return; }
+
+  resetView(tgt.name);
+  const body = Object.assign({ target: tgt.target }, collectOpts());
+  if (unitNames && unitNames.length) body.units = unitNames;
+
+  const r = await fetch("/api/run", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+  });
+  if (r.status === 409) { setStatus("una run è già in corso"); return; }
+  if (!r.ok) { setStatus("avvio fallito"); return; }
+  currentRun = (await r.json()).run_id;
+
+  setState("scanning"); setStatus("in corso…");
+  $("run-all").disabled = true; $("run-sel").disabled = true; $("cancel").disabled = false;
+  es = new EventSource("/api/events/" + currentRun);
+  es.onmessage = onEvent;
+  es.onerror = () => {};
+}
+
+$("run-all").addEventListener("click", () => launch(null));
+$("run-sel").addEventListener("click", () => launch([...selected]));
+$("cancel").addEventListener("click", () => { if (currentRun) fetch("/api/cancel/" + currentRun, { method: "POST" }); });
+$("file").addEventListener("change", () => {
+  const f = $("file").files[0];
+  $("file-label").textContent = f ? f.name.slice(0, 16) : "File";
+  $("file-label").classList.toggle("set", !!f);
 });
 
-$("cancel-btn").addEventListener("click", async () => {
-  if (currentRun) await fetch("/api/cancel/" + currentRun, { method: "POST" });
-});
+loadUnits();

@@ -2,74 +2,82 @@
 <html lang="it">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>lampo — risolutore CTF</title>
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
   <link rel="stylesheet" href="/static/style.css">
 </head>
-<body>
-  <header>
-    <h1>lampo <span class="sub">risolutore CTF · deterministico · nessuna IA</span></h1>
-  </header>
+<body data-state="idle">
+  <div class="aurora" aria-hidden="true"></div>
 
-  <main>
-    <form id="run-form">
-      <div class="row">
-        <label>Bersaglio
-          <input type="text" id="target" placeholder="IP, host, URL, o blob (es. base64)" autocomplete="off">
-        </label>
-        <label class="file">File
-          <input type="file" id="file">
-        </label>
-      </div>
-
-      <div class="row">
-        <label>Livello
-          <select id="level">
-            <option value="safe">safe</option>
-            <option value="solve" selected>solve</option>
-            <option value="aggressive">aggressive</option>
-          </select>
-        </label>
-        <label>Formato flag
-          <input type="text" id="flag_format" placeholder="(default multi-formato)" autocomplete="off">
-        </label>
-        <label>Max tempo (s)
-          <input type="number" id="max_time" min="0" placeholder="∞">
-        </label>
-      </div>
-
-      <details>
-        <summary>Contesto autenticazione</summary>
-        <div class="row">
-          <label>Cookie <input type="text" id="cookie" autocomplete="off"></label>
-          <label>Header <input type="text" id="header" placeholder="Nome: valore" autocomplete="off"></label>
-          <label>Creds <input type="text" id="creds" placeholder="utente:password" autocomplete="off"></label>
-          <label>Path <input type="text" id="path" autocomplete="off"></label>
+  <header class="bar">
+    <div class="brand">
+      <svg class="bolt" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4 14h6l-1 8 9-12h-6l1-8z"/></svg>
+      <span class="mark">lampo</span>
+      <span class="kicker">risolutore CTF</span>
+    </div>
+    <div class="launch">
+      <input id="target" type="text" autocomplete="off" placeholder="IP · host · URL · blob · hash…">
+      <input id="file" type="file" hidden>
+      <label for="file" class="file" id="file-label">File</label>
+      <select id="level" title="livello">
+        <option value="safe">safe</option>
+        <option value="solve" selected>solve</option>
+        <option value="aggressive">aggressive</option>
+      </select>
+      <input id="flag_format" type="text" autocomplete="off" placeholder="formato flag" title="regex del flag">
+      <details class="adv">
+        <summary>contesto</summary>
+        <div class="advbox">
+          <input id="cookie" placeholder="cookie">
+          <input id="header" placeholder="header (Nome: valore)">
+          <input id="creds" placeholder="creds (user:pass)">
+          <input id="path" placeholder="path">
+          <input id="max_time" type="number" min="0" placeholder="max tempo (s)">
         </div>
       </details>
+      <span id="status" class="status">pronto</span>
+    </div>
+  </header>
 
-      <div class="row actions">
-        <button type="submit" id="run-btn">Avvia</button>
-        <button type="button" id="cancel-btn" disabled>Annulla</button>
-        <span id="status"></span>
+  <main class="grid">
+    <aside class="col side">
+      <div class="panel target">
+        <h2>Bersaglio</h2>
+        <div class="body">
+          <div id="target-name" class="tname">—</div>
+          <div id="target-kind" class="tkind">in attesa</div>
+          <div id="flag-banner" class="flag hidden"></div>
+        </div>
       </div>
-    </form>
+    </aside>
 
-    <section id="flag-banner" class="hidden"></section>
-
-    <section class="panels">
-      <div class="panel">
-        <h2>Avanzamento</h2>
-        <pre id="log"></pre>
+    <section class="col main">
+      <div class="actions">
+        <button id="run-all" class="go">Avvia tutto</button>
+        <button id="run-sel" class="go ghost">Avvia selezionati</button>
+        <button id="cancel" class="stop" disabled>Annulla</button>
+        <span id="selcount" class="selcount"></span>
       </div>
-      <div class="panel">
-        <h2>Risultati <a id="report-link" class="hidden" href="#" target="_blank">report ↗</a></h2>
-        <table id="findings">
-          <thead><tr><th>valore</th><th>cat.</th><th>tool</th><th>comando</th></tr></thead>
-          <tbody></tbody>
-        </table>
-      </div>
+      <div id="sections" class="sections" aria-live="polite"></div>
     </section>
+
+    <aside class="col feed">
+      <div class="panel grow">
+        <h2>Live</h2>
+        <pre id="log" class="log"></pre>
+      </div>
+      <div class="panel">
+        <h2>Risultati <a id="report-link" class="report hidden" target="_blank" rel="noopener">report</a></h2>
+        <div class="tablewrap">
+          <table id="findings">
+            <thead><tr><th>valore</th><th>cat.</th><th>tool</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </aside>
   </main>
 
   <script src="/static/app.js"></script>

@@ -102,7 +102,7 @@ def test_index_and_static_served(tmp_path):
     client = TestClient(create_app(base_outdir=tmp_path / "web"))
     body = client.get("/").text
     assert "lampo" in body.lower()
-    assert "<form" in body.lower()
+    assert 'id="target"' in body  # la HUD ha la barra di lancio (non piu' un <form>)
     js = client.get("/static/app.js").text
     assert "/api/events" in js
 
@@ -154,3 +154,13 @@ def test_api_run_with_selected_units(tmp_path):
     }).json()["run_id"]
     _run_to_completion(client, rid)
     assert "flag{sel}" in client.get(f"/api/report/{rid}").text
+
+
+def test_hud_served_with_sections_and_endpoints(tmp_path):
+    client = TestClient(create_app(base_outdir=tmp_path / "web"))
+    body = client.get("/").text
+    assert 'id="sections"' in body
+    assert "selezionati" in body.lower()
+    js = client.get("/static/app.js").text
+    assert "/api/units" in js
+    assert "/api/run" in js
