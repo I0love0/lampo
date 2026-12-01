@@ -43,3 +43,56 @@ def test_runmanager_rejects_second_active_run(tmp_path):
         return result
 
     assert asyncio.run(scenario()) == "rejected"
+
+
+from pathlib import Path
+
+from fastapi.testclient import TestClient
+
+from lampo.web.app import create_app, sanitize_upload_name
+
+
+def _run_to_completion(client, rid):
+    with client.stream("GET", f"/api/events/{rid}") as r:
+        for _ in r.iter_lines():
+            pass
+
+
+def test_api_run_and_report(tmp_path):
+    rm = RunManager(base_outdir=tmp_path)
+    client = TestClient(create_app(run_manager=rm))
+    rid = client.post(
+        "/api/run",
+        json={"target": _double_b64("flag{ui}"), "flag_format": r"flag\{[^}]+\}"},
+    ).json()["run_id"]
+    _run_to_completion(client, rid)
+    rep = client.get(f"/api/report/{rid}")
+    assert rep.status_code == 200
+    assert "flag{ui}" in rep.text
+
+
+class _BusyRM(RunManager):
+    async def start(self, *a, **k):
+        raise RunActiveError("busy")
+
+
+def test_api_run_returns_409_when_busy(tmp_path):
+    client = TestClient(create_app(run_manager=_BusyRM(tmp_path)))
+    r = client.post("/api/run", json={"target": "x"})
+    assert r.status_code == 409
+
+
+def test_sanitize_upload_name():
+    n = sanitize_upload_name("-rf; ../../etc/passwd")
+    assert not n.startswith("-")
+    assert "/" not in n
+    assert ".." not in n
+
+
+def test_api_upload_sanitizes(tmp_path):
+    client = TestClient(create_app(run_manager=RunManager(base_outdir=tmp_path)))
+    r = client.post("/api/upload", files={"file": ("../../evil-.png", b"data", "image/png")})
+    path = Path(r.json()["path"])
+    assert path.read_bytes() == b"data"
+    assert "uploads" in str(path)
+    assert ".." not in path.name

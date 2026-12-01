@@ -17,6 +17,7 @@ from lampo.detect import detect_target
 from lampo.events import Event
 from lampo.flags import FlagMatcher
 from lampo.provenance import Store
+from lampo.report import Reporter
 from lampo.runner import ToolRunner
 from lampo.scheduler import Engine, RunResult
 from lampo.units import discover
@@ -31,8 +32,10 @@ class RunActiveError(RuntimeError):
 class _RunState:
     buffer: list[Event] = field(default_factory=list)
     updated: asyncio.Event = field(default_factory=asyncio.Event)
+    finished: asyncio.Event = field(default_factory=asyncio.Event)
     task: asyncio.Task | None = None
     result: RunResult | None = None
+    store: Store | None = None
     done: bool = False
     cancelled: bool = False
     outdir: Path | None = None
@@ -60,8 +63,6 @@ class RunManager:
         def emit_cb(event: Event) -> None:
             st.buffer.append(event)
             st.updated.set()
-            if event.kind == "done":
-                st.done = True
 
         cfg = RunConfig.for_level(
             Level(opts.get("level", "solve")),
@@ -77,6 +78,7 @@ class RunManager:
         )
         target = detect_target(target_raw)
         store = Store(st.outdir)
+        st.store = store
         ctx = Ctx(
             target, cfg, store, ToolRunner(cache={}, emit=emit_cb),
             WordlistIndex.discover(), FlagMatcher(cfg.flag_format),
@@ -88,16 +90,18 @@ class RunManager:
                 st.result = await engine.run(ctx)
             except asyncio.CancelledError:
                 st.cancelled = True
+                st.buffer.append(Event("done", {"flag": None, "cancelled": True}))
+                st.updated.set()
             finally:
-                if not st.done:
-                    st.buffer.append(
-                        Event("done", {
-                            "flag": st.result.flag if st.result else None,
-                            "cancelled": st.cancelled,
-                        })
+                try:
+                    Reporter().write(
+                        st.store, st.result or RunResult([], None, st.cancelled), st.outdir
                     )
-                    st.done = True
-                    st.updated.set()
+                except Exception:
+                    pass
+                st.done = True
+                st.finished.set()
+                st.updated.set()
 
         st.task = asyncio.create_task(_run())
         return run_id
@@ -109,10 +113,13 @@ class RunManager:
             while idx < len(st.buffer):
                 yield st.buffer[idx]
                 idx += 1
-            if st.done:
+            if st.finished.is_set():
+                while idx < len(st.buffer):
+                    yield st.buffer[idx]
+                    idx += 1
                 break
             st.updated.clear()
-            if idx < len(st.buffer) or st.done:
+            if idx < len(st.buffer) or st.finished.is_set():
                 continue
             await st.updated.wait()
 
