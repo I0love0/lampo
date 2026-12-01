@@ -40,6 +40,21 @@ def detect_file_kind(path: Path | str) -> str:
         return "PEM"
     if data[:2] == b"PK" or data[:2] == b"\x1f\x8b" or data[:4] == b"Rar!":
         return "ARCHIVE"
+    if (
+        data[:8] == b"\x89PNG\r\n\x1a\n"
+        or data[:3] == b"\xff\xd8\xff"
+        or data[:6] in (b"GIF87a", b"GIF89a")
+        or data[:2] == b"BM"
+    ):
+        return "IMAGE"
+    if data[:4] == b"RIFF" and data[8:12] == b"WAVE":
+        return "AUDIO"
+    if data[:4] in (b"\xd4\xc3\xb2\xa1", b"\xa1\xb2\xc3\xd4", b"\x0a\x0d\x0d\x0a"):
+        return "PCAP"
+    if data[:4] == b"\x7fELF":
+        return "ELF"
+    if data[:2] == b"MZ":
+        return "PE"
     try:
         text = data.decode("utf-8").strip()
     except UnicodeDecodeError:
