@@ -1,0 +1,89 @@
+import asyncio
+
+from lampo.scheduler import Engine
+from lampo.units import UnitRegistry, BaseUnit
+from lampo.provenance import Finding, Store
+from lampo.config import RunConfig, Level
+from lampo.flags import FlagMatcher
+from lampo.context import Ctx, Target, TargetKind
+
+RAN: list[str] = []
+
+
+class Cheap(BaseUnit):
+    category = "crypto"
+    cost = 1
+
+    def matches(self, ctx):
+        return 10
+
+    async def run(self, ctx):
+        RAN.append("cheap")
+        return [Finding("flag{x}", "crypto", "decoder", "chain", None, "decoded", "TARGET", 0.0)]
+
+
+class CheapInput(BaseUnit):
+    category = "web"
+    cost = 1
+
+    def matches(self, ctx):
+        return 10
+
+    async def run(self, ctx):
+        RAN.append("cheap-input")
+        return [Finding("flag{x}", "web", "ffuf", "cmd", None, "da wordlist", "OUR_INPUT", 0.0)]
+
+
+class Costly(BaseUnit):
+    category = "services"
+    cost = 5
+
+    def matches(self, ctx):
+        return 9
+
+    async def run(self, ctx):
+        RAN.append("costly")
+        await asyncio.sleep(0.01)
+        return []
+
+
+def _ctx(tmp_path, **cfgover):
+    cfg = RunConfig.for_level(Level.SOLVE, outdir=tmp_path, **cfgover)
+    return Ctx(
+        Target("blob", TargetKind.BLOB), cfg, Store(tmp_path), None, None,
+        FlagMatcher(r"flag\{[^}]+\}"),
+    )
+
+
+def test_validated_flag_stops_pending_costly_units(tmp_path):
+    RAN.clear()
+    reg = UnitRegistry()
+    reg.register(Cheap)
+    reg.register(Costly)
+    ctx = _ctx(tmp_path, concurrency=1)
+    res = asyncio.run(Engine(reg, ctx.config).run(ctx))
+    assert res.flag == "flag{x}"
+    assert res.stopped_early is True
+    assert "costly" not in RAN
+
+
+def test_input_sourced_flag_does_not_stop(tmp_path):
+    RAN.clear()
+    reg = UnitRegistry()
+    reg.register(CheapInput)
+    reg.register(Costly)
+    ctx = _ctx(tmp_path, concurrency=1)
+    res = asyncio.run(Engine(reg, ctx.config).run(ctx))
+    assert res.flag is None
+    assert res.stopped_early is False
+    assert "costly" in RAN
+
+
+def test_max_time_cuts_off(tmp_path):
+    RAN.clear()
+    reg = UnitRegistry()
+    reg.register(Cheap)
+    ctx = _ctx(tmp_path, max_time=0)
+    res = asyncio.run(Engine(reg, ctx.config).run(ctx))
+    assert res.flag is None
+    assert "cheap" not in RAN
