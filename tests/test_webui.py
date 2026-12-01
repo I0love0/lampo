@@ -143,3 +143,14 @@ def test_registry_select_forces_unit():
     sel = reg.select(["DecoderChainUnit"])
     assert len(sel) == 1
     assert sel[0][1].__class__.__name__ == "DecoderChainUnit"
+
+
+def test_api_run_with_selected_units(tmp_path):
+    rm = RunManager(base_outdir=tmp_path)
+    client = TestClient(create_app(run_manager=rm))
+    rid = client.post("/api/run", json={
+        "target": _double_b64("flag{sel}"), "flag_format": r"flag\{[^}]+\}",
+        "units": ["DecoderChainUnit"],
+    }).json()["run_id"]
+    _run_to_completion(client, rid)
+    assert "flag{sel}" in client.get(f"/api/report/{rid}").text

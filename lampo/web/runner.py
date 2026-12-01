@@ -78,6 +78,7 @@ class RunManager:
             port=opts.get("port"),
             path=opts.get("path"),
             url=opts.get("url"),
+            select_units=opts.get("units"),
         )
         target = detect_target(target_raw)
         store = Store(st.outdir)

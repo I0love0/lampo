@@ -35,7 +35,8 @@ class Engine:
         self._emit = emit
 
     async def run(self, ctx) -> RunResult:
-        units = self.registry.applicable(ctx)
+        sel = getattr(self.config, "select_units", None)
+        units = self.registry.select(sel) if sel else self.registry.applicable(ctx)
         sem = asyncio.Semaphore(max(1, self.config.concurrency))
         stop = asyncio.Event()
         flag_box: dict[str, str | None] = {"flag": None}

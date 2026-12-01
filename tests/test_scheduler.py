@@ -172,3 +172,38 @@ def test_cancel_engine_kills_inflight_subprocess(tmp_path):
     leftover = subprocess.run(["pgrep", "-f", "sleep 4"], capture_output=True, text=True).stdout.strip()
     assert dt < 1.5          # il cancel chiude in fretta, non aspetta i 4s
     assert leftover == ""    # nessun sottoprocesso orfano
+
+
+def test_select_units_forces_chosen(tmp_path):
+    RAN.clear()
+
+    class Only(BaseUnit):
+        category = "crypto"
+        cost = 1
+
+        def matches(self, ctx):
+            return None  # NON applicabile da solo
+
+        async def run(self, ctx):
+            RAN.append("only")
+            return [Finding("flag{sel}", "crypto", "d", "c", None, "r", "TARGET", 0.0)]
+
+    class Other(BaseUnit):
+        category = "web"
+        cost = 1
+
+        def matches(self, ctx):
+            return 10
+
+        async def run(self, ctx):
+            RAN.append("other")
+            return []
+
+    reg = UnitRegistry()
+    reg.register(Only)
+    reg.register(Other)
+    cfg = RunConfig.for_level(Level.SOLVE, outdir=tmp_path, select_units=["Only"])
+    ctx = Ctx(Target("blob", TargetKind.BLOB), cfg, Store(tmp_path), None, None, FlagMatcher(r"flag\{[^}]+\}"))
+    res = asyncio.run(Engine(reg, cfg).run(ctx))
+    assert "only" in RAN and "other" not in RAN
+    assert res.flag == "flag{sel}"

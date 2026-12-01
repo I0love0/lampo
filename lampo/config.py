@@ -46,6 +46,8 @@ class RunConfig:
     submit_url: str | None = None
     challenge_id: str | None = None
     submit_token: str | None = None
+    # run selettiva (GUI): se valorizzata, esegue solo queste unit (forzate)
+    select_units: list[str] | None = None
 
     @classmethod
     def for_level(cls, level: Level, **over) -> "RunConfig":
