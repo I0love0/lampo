@@ -29,3 +29,11 @@ def test_cli_no_submit_without_platform(tmp_path, monkeypatch):
     rc = cli.main([_double_b64("flag{x}"), "-o", str(tmp_path), "--flag-format", r"flag\{[^}]+\}"])
     assert rc == 0
     assert calls == []
+
+
+def test_cli_wordlist_dir_flag(tmp_path):
+    rc = cli.main([
+        _double_b64("flag{wl}"), "-o", str(tmp_path / "o"),
+        "--flag-format", r"flag\{[^}]+\}", "--wordlist-dir", str(tmp_path),
+    ])
+    assert rc == 0

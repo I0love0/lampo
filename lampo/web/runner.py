@@ -85,7 +85,7 @@ class RunManager:
         st.store = store
         ctx = Ctx(
             target, cfg, store, ToolRunner(cache={}, emit=emit_cb),
-            WordlistIndex.discover(), FlagMatcher(cfg.flag_format),
+            WordlistIndex.from_config(), FlagMatcher(cfg.flag_format),
         )
         engine = Engine(discover(), cfg, emit=emit_cb)
 

@@ -43,6 +43,8 @@ def _parse(argv):
     p.add_argument("--path", default=None)
     p.add_argument("--url", default=None)
     p.add_argument("-o", "--outdir", default=None)
+    p.add_argument("--wordlist-dir", action="append", default=[], metavar="DIR",
+                   help="cartella wordlist aggiuntiva (ripetibile)")
     # auto-submit (opt-in): serve almeno --platform + --submit-url
     p.add_argument("--platform", choices=["ctfd", "rctf"], default=None)
     p.add_argument("--submit-url", default=None)
@@ -76,7 +78,7 @@ def main(argv=None) -> int:
     reporter = Reporter()
     ctx = Ctx(
         target, cfg, store, ToolRunner(cache={}, emit=reporter.render_event),
-        WordlistIndex.discover(), FlagMatcher(cfg.flag_format),
+        WordlistIndex.from_config(extra_dirs=ns.wordlist_dir), FlagMatcher(cfg.flag_format),
     )
 
     registry = discover()
