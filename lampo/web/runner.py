@@ -70,6 +70,7 @@ class RunManager:
         cfg = RunConfig.for_level(
             level,
             outdir=st.outdir,
+            tier=opts.get("tier"),
             max_time=opts.get("max_time"),
             flag_format=opts.get("flag_format", DEFAULT_FLAG_RE),
             cookie=opts.get("cookie"),
@@ -83,9 +84,13 @@ class RunManager:
         target = detect_target(target_raw)
         store = Store(st.outdir)
         st.store = store
+        wordlists = WordlistIndex.from_config(
+            extra_dirs=opts.get("wordlist_dirs"),
+            extra_overrides=opts.get("wordlists"),
+        )
         ctx = Ctx(
             target, cfg, store, ToolRunner(cache={}, emit=emit_cb),
-            WordlistIndex.from_config(), FlagMatcher(cfg.flag_format),
+            wordlists, FlagMatcher(cfg.flag_format),
         )
         engine = Engine(discover(), cfg, emit=emit_cb)
 

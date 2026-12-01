@@ -15,7 +15,8 @@ from lampo.units import discover, registry
 from lampo.web.runner import RunActiveError, RunManager
 
 _MAX_UPLOAD = 50 * 1024 * 1024
-_RUN_OPT_KEYS = ("level", "flag_format", "cookie", "header", "creds", "port", "path", "url", "max_time", "units")
+_RUN_OPT_KEYS = ("level", "flag_format", "cookie", "header", "creds", "port", "path", "url", "max_time", "units",
+                 "tier", "wordlists", "wordlist_dirs")
 
 _UNIT_INFO = {
     "DecoderChainUnit": ("Decoder a catena", "Sbuccia base64/base32/hex/rot… fino al flag"),
@@ -70,6 +71,17 @@ def create_app(run_manager: RunManager | None = None, base_outdir=None) -> FastA
                 "label": label, "description": desc, "cost": cls.cost,
             })
         out.sort(key=lambda u: (u["category"], u["name"]))
+        return out
+
+    @app.get("/api/wordlists")
+    def api_wordlists():
+        from lampo.wordlists import ROLES, WordlistIndex
+        idx = WordlistIndex.from_config()
+        out = []
+        for role in ROLES:
+            best = idx.best(role)
+            tiers = [t for t in ("small", "medium", "large") if idx.get(role, t) is not None]
+            out.append({"role": role, "file": str(best) if best else None, "tiers": tiers})
         return out
 
     @app.post("/api/run")

@@ -164,3 +164,55 @@ def test_hud_served_with_sections_and_endpoints(tmp_path):
     js = client.get("/static/app.js").text
     assert "/api/units" in js
     assert "/api/run" in js
+
+
+def _client(tmp_path):
+    from fastapi.testclient import TestClient
+    from lampo.web.app import create_app
+    return TestClient(create_app(base_outdir=tmp_path))
+
+
+def test_api_wordlists_lists_roles(tmp_path):
+    data = _client(tmp_path).get("/api/wordlists").json()
+    roles = {d["role"] for d in data}
+    assert "web_dirs" in roles and "passwords" in roles
+    for d in data:
+        assert "file" in d and "tiers" in d  # file puo' essere None se SecLists assente
+
+
+def test_api_run_forwards_wordlist_keys():
+    import lampo.web.app as app_mod
+    for k in ("tier", "wordlists", "wordlist_dirs"):
+        assert k in app_mod._RUN_OPT_KEYS
+
+
+def test_runmanager_applies_wordlist_opts(tmp_path, monkeypatch):
+    from pathlib import Path
+
+    import lampo.web.runner as R
+    from lampo.scheduler import RunResult
+
+    seen = {}
+
+    class FakeEngine:
+        def __init__(self, *a, **k):
+            pass
+
+        async def run(self, ctx):
+            seen["tier"] = ctx.config.tier
+            seen["overrides"] = dict(ctx.wordlists.overrides)
+            return RunResult([], None, False)
+
+    monkeypatch.setattr(R, "Engine", FakeEngine)
+    rm = R.RunManager(base_outdir=tmp_path)
+
+    async def scenario():
+        rid = await rm.start("10.0.0.9", {
+            "tier": "large", "wordlists": {"passwords": "/tmp/p.txt"},
+            "wordlist_dirs": [str(tmp_path)], "flag_format": r"flag\{[^}]+\}",
+        })
+        await rm.runs[rid].finished.wait()
+
+    asyncio.run(scenario())
+    assert seen["tier"] == "large"
+    assert seen["overrides"].get("passwords") == Path("/tmp/p.txt")
