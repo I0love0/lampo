@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>lampo — risolutore CTF</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header>
+    <h1>lampo <span class="sub">risolutore CTF · deterministico · nessuna IA</span></h1>
+  </header>
+
+  <main>
+    <form id="run-form">
+      <div class="row">
+        <label>Bersaglio
+          <input type="text" id="target" placeholder="IP, host, URL, o blob (es. base64)" autocomplete="off">
+        </label>
+        <label class="file">File
+          <input type="file" id="file">
+        </label>
+      </div>
+
+      <div class="row">
+        <label>Livello
+          <select id="level">
+            <option value="safe">safe</option>
+            <option value="solve" selected>solve</option>
+            <option value="aggressive">aggressive</option>
+          </select>
+        </label>
+        <label>Formato flag
+          <input type="text" id="flag_format" placeholder="(default multi-formato)" autocomplete="off">
+        </label>
+        <label>Max tempo (s)
+          <input type="number" id="max_time" min="0" placeholder="∞">
+        </label>
+      </div>
+
+      <details>
+        <summary>Contesto autenticazione</summary>
+        <div class="row">
+          <label>Cookie <input type="text" id="cookie" autocomplete="off"></label>
+          <label>Header <input type="text" id="header" placeholder="Nome: valore" autocomplete="off"></label>
+          <label>Creds <input type="text" id="creds" placeholder="utente:password" autocomplete="off"></label>
+          <label>Path <input type="text" id="path" autocomplete="off"></label>
+        </div>
+      </details>
+
+      <div class="row actions">
+        <button type="submit" id="run-btn">Avvia</button>
+        <button type="button" id="cancel-btn" disabled>Annulla</button>
+        <span id="status"></span>
+      </div>
+    </form>
+
+    <section id="flag-banner" class="hidden"></section>
+
+    <section class="panels">
+      <div class="panel">
+        <h2>Avanzamento</h2>
+        <pre id="log"></pre>
+      </div>
+      <div class="panel">
+        <h2>Risultati <a id="report-link" class="hidden" href="#" target="_blank">report ↗</a></h2>
+        <table id="findings">
+          <thead><tr><th>valore</th><th>cat.</th><th>tool</th><th>comando</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

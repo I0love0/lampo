@@ -96,3 +96,20 @@ def test_api_upload_sanitizes(tmp_path):
     assert path.read_bytes() == b"data"
     assert "uploads" in str(path)
     assert ".." not in path.name
+
+
+def test_index_and_static_served(tmp_path):
+    client = TestClient(create_app(base_outdir=tmp_path / "web"))
+    body = client.get("/").text
+    assert "lampo" in body.lower()
+    assert "<form" in body.lower()
+    js = client.get("/static/app.js").text
+    assert "/api/events" in js
+
+
+def test_launcher_parse():
+    from lampo.web.__main__ import _parse
+
+    ns = _parse(["--port", "9000", "--no-open"])
+    assert ns.port == 9000
+    assert ns.no_open is True
