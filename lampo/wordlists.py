@@ -103,8 +103,8 @@ class WordlistIndex:
             raw_roles = data.get("roles")
             if isinstance(raw_roles, dict):
                 overrides.update({k: str(v) for k, v in raw_roles.items() if isinstance(v, str)})
-        if extra_dirs:
-            dirs.extend(Path(d) for d in extra_dirs)
+        if isinstance(extra_dirs, (list, tuple)):
+            dirs.extend(Path(d) for d in extra_dirs if isinstance(d, str))
         # override per-run (GUI/chiamante): vincono sul toml, valori non-stringa ignorati
         if isinstance(extra_overrides, dict):
             overrides.update({k: str(v) for k, v in extra_overrides.items() if isinstance(v, str)})

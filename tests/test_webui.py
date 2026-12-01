@@ -225,3 +225,12 @@ def test_index_and_app_have_wordlist_controls(tmp_path):
     assert 'id="wordlists"' in html
     app_js = client.get("/static/app.js").text
     assert "/api/wordlists" in app_js
+
+
+def test_api_run_tolerates_bad_wordlist_dirs(tmp_path):
+    client = _client(tmp_path)
+    r = client.post("/api/run", json={
+        "target": _double_b64("flag{x}"), "flag_format": r"flag\{[^}]+\}",
+        "wordlist_dirs": [5, str(tmp_path)],
+    })
+    assert r.status_code == 200

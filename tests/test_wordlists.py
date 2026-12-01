@@ -50,3 +50,13 @@ def test_from_config_extra_overrides_win(tmp_path):
     idx = WordlistIndex.from_config(config_path=cfg, extra_overrides={"passwords": str(custom), "bad": 7})
     assert str(idx.get("passwords", "small")) == str(custom)  # extra_overrides vince sul toml
     assert "bad" not in idx.overrides
+
+
+def test_from_config_tolerates_bad_extra_dirs(tmp_path):
+    from pathlib import Path
+    # stringa invece di lista: non va iterata char-by-char (niente root '/')
+    idx = WordlistIndex.from_config(extra_dirs="/etc")
+    assert all(r != Path("/") for r in idx.roots)
+    # lista con elemento non-stringa: non deve sollevare
+    idx2 = WordlistIndex.from_config(extra_dirs=[5, str(tmp_path)])
+    assert isinstance(idx2, WordlistIndex)
