@@ -1,0 +1,128 @@
+"""RunManager: una sola run attiva, eventi bufferizzati per riconnessione, cancel.
+
+Esegue `Engine.run` in un task di sfondo con un `emit` che accoda gli Event in un
+buffer per `run_id`; `events()` li rigioca e poi segue il live fino a `done`.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import uuid
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from lampo.config import DEFAULT_FLAG_RE, Level, RunConfig
+from lampo.context import Ctx
+from lampo.detect import detect_target
+from lampo.events import Event
+from lampo.flags import FlagMatcher
+from lampo.provenance import Store
+from lampo.runner import ToolRunner
+from lampo.scheduler import Engine, RunResult
+from lampo.units import discover
+from lampo.wordlists import WordlistIndex
+
+
+class RunActiveError(RuntimeError):
+    """Una run è già in corso: non se ne avvia un'altra."""
+
+
+@dataclass
+class _RunState:
+    buffer: list[Event] = field(default_factory=list)
+    updated: asyncio.Event = field(default_factory=asyncio.Event)
+    task: asyncio.Task | None = None
+    result: RunResult | None = None
+    done: bool = False
+    cancelled: bool = False
+    outdir: Path | None = None
+
+
+class RunManager:
+    def __init__(self, base_outdir: Path | str):
+        self.base_outdir = Path(base_outdir)
+        self.runs: dict[str, _RunState] = {}
+        self._active: str | None = None
+
+    def has_active(self) -> bool:
+        return self._active is not None and not self.runs[self._active].done
+
+    async def start(self, target_raw: str, opts: dict | None = None) -> str:
+        if self.has_active():
+            raise RunActiveError("una run è già in corso")
+        opts = opts or {}
+        run_id = uuid.uuid4().hex[:12]
+        st = _RunState()
+        st.outdir = self.base_outdir / run_id
+        self.runs[run_id] = st
+        self._active = run_id
+
+        def emit_cb(event: Event) -> None:
+            st.buffer.append(event)
+            st.updated.set()
+            if event.kind == "done":
+                st.done = True
+
+        cfg = RunConfig.for_level(
+            Level(opts.get("level", "solve")),
+            outdir=st.outdir,
+            max_time=opts.get("max_time"),
+            flag_format=opts.get("flag_format", DEFAULT_FLAG_RE),
+            cookie=opts.get("cookie"),
+            header=opts.get("header") or [],
+            creds=opts.get("creds"),
+            port=opts.get("port"),
+            path=opts.get("path"),
+            url=opts.get("url"),
+        )
+        target = detect_target(target_raw)
+        store = Store(st.outdir)
+        ctx = Ctx(
+            target, cfg, store, ToolRunner(cache={}, emit=emit_cb),
+            WordlistIndex.discover(), FlagMatcher(cfg.flag_format),
+        )
+        engine = Engine(discover(), cfg, emit=emit_cb)
+
+        async def _run() -> None:
+            try:
+                st.result = await engine.run(ctx)
+            except asyncio.CancelledError:
+                st.cancelled = True
+            finally:
+                if not st.done:
+                    st.buffer.append(
+                        Event("done", {
+                            "flag": st.result.flag if st.result else None,
+                            "cancelled": st.cancelled,
+                        })
+                    )
+                    st.done = True
+                    st.updated.set()
+
+        st.task = asyncio.create_task(_run())
+        return run_id
+
+    async def events(self, run_id: str):
+        st = self.runs[run_id]
+        idx = 0
+        while True:
+            while idx < len(st.buffer):
+                yield st.buffer[idx]
+                idx += 1
+            if st.done:
+                break
+            st.updated.clear()
+            if idx < len(st.buffer) or st.done:
+                continue
+            await st.updated.wait()
+
+    async def cancel(self, run_id: str) -> bool:
+        st = self.runs.get(run_id)
+        if st is None or st.task is None or st.done:
+            return False
+        st.task.cancel()
+        return True
+
+    def result(self, run_id: str) -> RunResult | None:
+        st = self.runs.get(run_id)
+        return st.result if st else None
