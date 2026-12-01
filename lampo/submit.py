@@ -34,10 +34,15 @@ def submit_flag(config, flag: str, http=None) -> SubmitResult:
     base = config.submit_url.rstrip("/")
     try:
         if config.platform == "ctfd":
+            cid = config.challenge_id
+            try:  # CTFd si aspetta un intero
+                cid = int(cid)
+            except (TypeError, ValueError):
+                pass
             resp = http(
                 "POST", f"{base}/api/v1/challenges/attempt",
                 {"Authorization": f"Token {config.submit_token}"},
-                {"challenge_id": config.challenge_id, "submission": flag},
+                {"challenge_id": cid, "submission": flag},
             )
             data = resp.get("data") or {}
             return SubmitResult(data.get("status", "error"), str(data.get("message", "")))
@@ -51,6 +56,7 @@ def submit_flag(config, flag: str, http=None) -> SubmitResult:
             status = {
                 "goodFlag": "correct",
                 "badFlag": "incorrect",
+                "badAlreadySolved": "already_solved",
                 "alreadySolvedChallenge": "already_solved",
             }.get(kind, "error")
             return SubmitResult(status, str(resp.get("message", "")))
