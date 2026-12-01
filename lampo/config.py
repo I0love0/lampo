@@ -41,6 +41,11 @@ class RunConfig:
     port: int | None = None
     path: str | None = None
     url: str | None = None
+    # auto-submit (opt-in): la run invia il flag solo se platform + submit_url sono dati
+    platform: str | None = None  # "ctfd" | "rctf"
+    submit_url: str | None = None
+    challenge_id: str | None = None
+    submit_token: str | None = None
 
     @classmethod
     def for_level(cls, level: Level, **over) -> "RunConfig":
