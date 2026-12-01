@@ -1,0 +1,54 @@
+"""Configurazione di una run e livelli di invasività."""
+
+from __future__ import annotations
+
+import enum
+from dataclasses import dataclass, field
+from pathlib import Path
+
+# Regex flag di default: formati CTF comuni. Sovrascrivibile con --flag-format.
+DEFAULT_FLAG_RE = r"(?:flag|FLAG|HTB|THM|CTF)\{[^}]+\}"
+
+
+class Level(enum.Enum):
+    """Profondita'/invasivita' di una run. Regola anche la concorrenza."""
+
+    SAFE = "safe"
+    SOLVE = "solve"
+    AGGRESSIVE = "aggressive"
+
+
+# Concorrenza verso il bersaglio per livello (anche "gentilezza").
+CONCURRENCY: dict[Level, int] = {
+    Level.SAFE: 4,
+    Level.SOLVE: 8,
+    Level.AGGRESSIVE: 16,
+}
+
+
+@dataclass
+class RunConfig:
+    """Parametri immutabili di una singola run."""
+
+    level: Level
+    outdir: Path
+    concurrency: int
+    max_time: int | None = None
+    flag_format: str = DEFAULT_FLAG_RE
+    cookie: str | None = None
+    header: list[str] = field(default_factory=list)
+    creds: str | None = None
+    port: int | None = None
+    path: str | None = None
+    url: str | None = None
+
+    @classmethod
+    def for_level(cls, level: Level, **over) -> "RunConfig":
+        """Costruisce una RunConfig con la concorrenza del livello.
+
+        `over` fornisce `outdir` (obbligatorio) e sovrascrive qualsiasi campo,
+        es. `RunConfig.for_level(Level.SOLVE, outdir=p, max_time=600)`.
+        """
+        kw: dict = {"level": level, "concurrency": CONCURRENCY[level]}
+        kw.update(over)
+        return cls(**kw)
