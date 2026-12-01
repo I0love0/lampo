@@ -1,0 +1,11 @@
+# Ricette web: comandi usati dalla unit web. Placeholder: {url} {wordlist}
+# Il contesto di autenticazione (cookie/header) viene iniettato dalla unit.
+
+[probe]
+cmd = "whatweb {url}"
+
+[discovery]
+cmd = "feroxbuster -u {url} -w {wordlist}"
+
+[vuln]
+cmd = "nuclei -u {url}"
