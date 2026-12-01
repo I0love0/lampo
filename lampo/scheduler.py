@@ -98,6 +98,14 @@ class Engine:
                     for t in list(pending):
                         if task_cost[t] >= COSTLY:
                             t.cancel()
+        except asyncio.CancelledError:
+            # Annullati dall'esterno (es. "Annulla" dalla UI): propaga il cancel ai
+            # worker, cosi' ToolRunner uccide i sottoprocessi in volo. Senza questo il
+            # motore aspetterebbe la fine naturale dei tool e lascerebbe orfani.
+            for t in tasks:
+                if not t.done():
+                    t.cancel()
+            raise
         finally:
             if tasks:
                 await asyncio.gather(*tasks, return_exceptions=True)

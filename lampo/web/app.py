@@ -56,6 +56,8 @@ def create_app(run_manager: RunManager | None = None, base_outdir=None) -> FastA
             run_id = await rm.start(target, opts)
         except RunActiveError as exc:
             raise HTTPException(409, str(exc))
+        except ValueError as exc:
+            raise HTTPException(400, str(exc))
         return {"run_id": run_id}
 
     @app.post("/api/upload")

@@ -129,3 +129,46 @@ def test_validated_flag_cancels_inflight_costly(tmp_path):
     assert "slow-start" in RAN
     assert "slow-end" not in RAN
     assert dt < 1.0
+
+
+def test_cancel_engine_kills_inflight_subprocess(tmp_path):
+    import subprocess
+    import time as _t
+
+    from lampo.runner import ToolRunner
+
+    class _Sleeper(BaseUnit):
+        category = "services"
+        cost = 3
+
+        def matches(self, ctx):
+            return 5
+
+        async def run(self, ctx):
+            await ctx.runner.run(["sleep", "4"], timeout=120)
+            return []
+
+    reg = UnitRegistry()
+    reg.register(_Sleeper)
+    cfg = RunConfig.for_level(Level.SOLVE, outdir=tmp_path)
+    ctx = Ctx(
+        Target("10.0.0.1", TargetKind.IP), cfg, Store(tmp_path), ToolRunner(), None,
+        FlagMatcher(r"flag\{[^}]+\}"),
+    )
+
+    async def scenario():
+        t = asyncio.create_task(Engine(reg, cfg).run(ctx))
+        await asyncio.sleep(0.4)
+        t0 = _t.monotonic()
+        t.cancel()
+        try:
+            await t
+        except asyncio.CancelledError:
+            pass
+        return _t.monotonic() - t0
+
+    dt = asyncio.run(scenario())
+    _t.sleep(0.1)
+    leftover = subprocess.run(["pgrep", "-f", "sleep 4"], capture_output=True, text=True).stdout.strip()
+    assert dt < 1.5          # il cancel chiude in fretta, non aspetta i 4s
+    assert leftover == ""    # nessun sottoprocesso orfano

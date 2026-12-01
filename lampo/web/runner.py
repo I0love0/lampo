@@ -54,18 +54,21 @@ class RunManager:
         if self.has_active():
             raise RunActiveError("una run è già in corso")
         opts = opts or {}
+        try:
+            level = Level(opts.get("level", "solve"))
+        except ValueError:
+            raise ValueError(f"livello non valido: {opts.get('level')!r}")
+
         run_id = uuid.uuid4().hex[:12]
         st = _RunState()
         st.outdir = self.base_outdir / run_id
-        self.runs[run_id] = st
-        self._active = run_id
 
         def emit_cb(event: Event) -> None:
             st.buffer.append(event)
             st.updated.set()
 
         cfg = RunConfig.for_level(
-            Level(opts.get("level", "solve")),
+            level,
             outdir=st.outdir,
             max_time=opts.get("max_time"),
             flag_format=opts.get("flag_format", DEFAULT_FLAG_RE),
@@ -103,6 +106,10 @@ class RunManager:
                 st.finished.set()
                 st.updated.set()
 
+        # Occupa lo slot SOLO dopo che tutta la costruzione fallibile e' riuscita:
+        # cosi' un input malformato non lascia _active incastrato (409 perpetuo).
+        self.runs[run_id] = st
+        self._active = run_id
         st.task = asyncio.create_task(_run())
         return run_id
 

@@ -113,3 +113,16 @@ def test_launcher_parse():
     ns = _parse(["--port", "9000", "--no-open"])
     assert ns.port == 9000
     assert ns.no_open is True
+
+
+def test_api_bad_level_returns_400_and_frees_slot(tmp_path):
+    rm = RunManager(base_outdir=tmp_path)
+    client = TestClient(create_app(run_manager=rm))
+    r = client.post("/api/run", json={"target": "x", "level": "bogus"})
+    assert r.status_code == 400
+    # lo slot NON deve restare incastrato: una run valida parte
+    rid = client.post(
+        "/api/run",
+        json={"target": _double_b64("flag{ok}"), "flag_format": r"flag\{[^}]+\}"},
+    ).json()["run_id"]
+    assert rid
