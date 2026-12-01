@@ -11,10 +11,22 @@ from fastapi import FastAPI, HTTPException, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
+from lampo.units import discover, registry
 from lampo.web.runner import RunActiveError, RunManager
 
 _MAX_UPLOAD = 50 * 1024 * 1024
-_RUN_OPT_KEYS = ("level", "flag_format", "cookie", "header", "creds", "port", "path", "url", "max_time")
+_RUN_OPT_KEYS = ("level", "flag_format", "cookie", "header", "creds", "port", "path", "url", "max_time", "units")
+
+_UNIT_INFO = {
+    "DecoderChainUnit": ("Decoder a catena", "Sbuccia base64/base32/hex/rot… fino al flag"),
+    "EncodingUnit": ("Encoding / QR", "base58, base85, morse, QR (zbarimg)"),
+    "ServiceScanUnit": ("Scansione servizi", "nmap a due fasi: porte e servizi"),
+    "WebProbeUnit": ("Enumerazione web", "whatweb, content discovery, nuclei"),
+    "WebExploitUnit": ("Exploit web", "sqlmap, hydra, upload→webshell (da solve)"),
+    "StegoUnit": ("Steganografia", "exiftool/strings/binwalk/steghide/zsteg/LSB"),
+    "ForensicsUnit": ("Forensics", "binwalk/foremost carving, tshark (pcap)"),
+    "BinaryTriageUnit": ("Binary triage", "file/checksec/strings/nm/radare2 (assistito)"),
+}
 
 
 def sanitize_upload_name(name: str) -> str:
@@ -45,6 +57,20 @@ def create_app(run_manager: RunManager | None = None, base_outdir=None) -> FastA
         if idx.exists():
             return FileResponse(str(idx))
         return HTMLResponse("<!doctype html><meta charset=utf-8><title>lampo</title><p>UI.</p>")
+
+    discover()
+
+    @app.get("/api/units")
+    def api_units():
+        out = []
+        for cls in registry.classes():
+            label, desc = _UNIT_INFO.get(cls.__name__, (cls.__name__, ""))
+            out.append({
+                "name": cls.__name__, "category": cls.category,
+                "label": label, "description": desc, "cost": cls.cost,
+            })
+        out.sort(key=lambda u: (u["category"], u["name"]))
+        return out
 
     @app.post("/api/run")
     async def api_run(payload: dict):

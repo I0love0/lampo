@@ -27,6 +27,8 @@ _UNIT_MODULES = (
 class BaseUnit:
     category: str = "generic"
     cost: int = 1
+    label: str = ""        # nome leggibile per la GUI
+    description: str = ""   # una riga di descrizione per la GUI
 
     def matches(self, ctx) -> int | None:  # priorita' o None se non applicabile
         raise NotImplementedError
@@ -52,6 +54,18 @@ class UnitRegistry:
             if pr is not None:
                 out.append((pr, inst))
         out.sort(key=lambda t: (-t[0], t[1].cost))
+        return out
+
+    def classes(self) -> list[type[BaseUnit]]:
+        return list(self._classes)
+
+    def select(self, names) -> list[tuple[int, BaseUnit]]:
+        """Forza le unit con i nomi dati (bypass matches), per la run selettiva."""
+        out: list[tuple[int, BaseUnit]] = []
+        for cls in self._classes:
+            if cls.__name__ in set(names):
+                out.append((1, cls()))
+        out.sort(key=lambda t: t[1].cost)
         return out
 
 

@@ -126,3 +126,20 @@ def test_api_bad_level_returns_400_and_frees_slot(tmp_path):
         json={"target": _double_b64("flag{ok}"), "flag_format": r"flag\{[^}]+\}"},
     ).json()["run_id"]
     assert rid
+
+
+def test_api_units_lists_categories(tmp_path):
+    client = TestClient(create_app(base_outdir=tmp_path / "web"))
+    units = client.get("/api/units").json()
+    names = {u["name"] for u in units}
+    assert {"DecoderChainUnit", "WebProbeUnit", "StegoUnit"} <= names
+    assert all("category" in u and "label" in u for u in units)
+
+
+def test_registry_select_forces_unit():
+    from lampo.units import discover
+
+    reg = discover()
+    sel = reg.select(["DecoderChainUnit"])
+    assert len(sel) == 1
+    assert sel[0][1].__class__.__name__ == "DecoderChainUnit"
