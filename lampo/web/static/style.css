@@ -85,6 +85,16 @@ body[data-state="flag"] .bolt { fill: var(--flag); filter: drop-shadow(0 0 13px 
 .launch input:focus, .launch select:focus { outline: 2px solid var(--bolt); outline-offset: 1px; border-color: var(--bolt); }
 #target { width: clamp(180px, 23vw, 320px); }
 #flag_format { width: 128px; }
+#proxy { width: 150px; }
+.burp {
+  display: inline-flex; align-items: center; gap: 6px; cursor: pointer;
+  color: var(--muted); white-space: nowrap; font-size: 12.5px;
+}
+.burp:hover { color: var(--ink); }
+.burp input {
+  width: 14px; height: 14px; padding: 0; border: 0; border-radius: 3px;
+  background: none; accent-color: var(--surge); cursor: pointer;
+}
 .file { background: var(--panel-solid); border: 1px solid var(--line); border-radius: 9px; padding: 8px 13px; cursor: pointer; color: var(--muted); }
 .file:hover { color: var(--ink); border-color: var(--line); }
 .file.set { color: var(--bolt); border-color: var(--bolt); }

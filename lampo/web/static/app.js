@@ -170,6 +170,7 @@ async function loadWordlists() {
 function collectOpts() {
   const o = { level: $("level").value };
   const tier = $("tier") ? $("tier").value : ""; if (tier) o.tier = tier;
+  const px = $("proxy") ? $("proxy").value.trim() : ""; if (px) o.proxy = px;
   const ff = $("flag_format").value.trim(); if (ff) o.flag_format = ff;
   const mt = $("max_time").value.trim(); if (mt) o.max_time = parseInt(mt, 10);
   for (const k of ["cookie", "creds", "path"]) { const v = $(k).value.trim(); if (v) o[k] = v; }
@@ -228,6 +229,19 @@ $("file").addEventListener("change", () => {
   $("file-label").textContent = f ? f.name.slice(0, 16) : "File";
   $("file-label").classList.toggle("set", !!f);
 });
+
+const BURP_DEFAULT = "127.0.0.1:8080";
+if ($("burp") && $("proxy")) {
+  $("burp").addEventListener("change", () => {
+    const px = $("proxy");
+    if ($("burp").checked) { if (!px.value.trim()) px.value = BURP_DEFAULT; }
+    else if (px.value.trim() === BURP_DEFAULT) { px.value = ""; }
+  });
+  // se l'utente scrive un proxy a mano, riflettilo sulla spunta
+  $("proxy").addEventListener("input", () => {
+    $("burp").checked = $("proxy").value.trim() === BURP_DEFAULT;
+  });
+}
 
 loadUnits();
 loadWordlists();

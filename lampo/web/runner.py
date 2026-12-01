@@ -79,6 +79,7 @@ class RunManager:
             port=opts.get("port"),
             path=opts.get("path"),
             url=opts.get("url"),
+            proxy=opts.get("proxy"),
             select_units=opts.get("units"),
         )
         target = detect_target(target_raw)
