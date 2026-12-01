@@ -20,6 +20,7 @@ _UNIT_MODULES = (
     "stego",
     "forensics",
     "binary",
+    "web_exploit",
 )
 
 
