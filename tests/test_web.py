@@ -41,3 +41,41 @@ def test_matches_url(tmp_path):
     from conftest import FakeRunner
 
     assert WebProbeUnit().matches(_ctx_url(tmp_path, "http://h/", FakeRunner())) is not None
+
+
+def test_web_injects_header_and_creds(tmp_path):
+    from conftest import FakeRunner
+
+    (tmp_path / "Discovery/Web-Content").mkdir(parents=True)
+    (tmp_path / "Discovery/Web-Content/common.txt").write_text("a\n")
+    out = tmp_path / "out"
+    out.mkdir()
+    cfg = RunConfig.for_level(
+        Level.SOLVE, outdir=out, url="http://h/", header=["X-Token: abc"], creds="admin:pw"
+    )
+    runner = FakeRunner({"whatweb": WHATWEB_FIXTURE, "feroxbuster": FEROX_FIXTURE, "nuclei": ""})
+    ctx = Ctx(
+        Target("http://h/", TargetKind.URL), cfg, Store(out), runner,
+        WordlistIndex.discover([tmp_path]), FlagMatcher(r"flag\{[^}]+\}"),
+    )
+    asyncio.run(WebProbeUnit().run(ctx))
+    cmds = runner.all_cmds_str()
+    assert "X-Token: abc" in cmds
+    assert "YWRtaW46cHc=" in cmds  # base64(admin:pw)
+
+
+def test_flag_echoed_from_our_header_not_validated(tmp_path):
+    from conftest import FakeRunner
+
+    (tmp_path / "Discovery/Web-Content").mkdir(parents=True)
+    (tmp_path / "Discovery/Web-Content/common.txt").write_text("a\n")
+    out = tmp_path / "out"
+    out.mkdir()
+    cfg = RunConfig.for_level(Level.SOLVE, outdir=out, url="http://h/", header=["X-P: flag{inj}"])
+    runner = FakeRunner({"whatweb": "", "feroxbuster": "", "nuclei": "reflected flag{inj}"})
+    ctx = Ctx(
+        Target("http://h/", TargetKind.URL), cfg, Store(out), runner,
+        WordlistIndex.discover([tmp_path]), FlagMatcher(r"flag\{[^}]+\}"),
+    )
+    fs = asyncio.run(WebProbeUnit().run(ctx))
+    assert not any(f.category == "flag" for f in fs)

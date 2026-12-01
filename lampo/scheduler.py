@@ -2,8 +2,9 @@
 flag *validato* e deadline opzionale (report "anytime").
 
 - Concorrenza limitata da `config.concurrency` (deriva dal --level).
-- Un flag conta solo se validato (sorgente TARGET): allora si impedisce l'avvio
-  di nuove unit costose (cost >= COSTLY) e si ritorna.
+- Un flag conta solo se validato (sorgente TARGET). Allora: non si avviano nuove
+  unit costose e quelle costose GIA' IN VOLO vengono annullate (cancellazione
+  cooperativa); il lavoro economico puo' chiudere.
 - `config.max_time`: oltre la deadline non si avviano nuove unit e le pendenti
   vengono annullate; si ritorna il meglio-finora.
 """
@@ -16,7 +17,7 @@ from dataclasses import dataclass
 
 from lampo.provenance import Finding
 
-COSTLY = 3  # soglia: unit con cost >= COSTLY sono "costose"
+COSTLY = 3  # soglia: unit con cost >= COSTLY sono "costose" (annullabili su flag)
 
 
 @dataclass
@@ -56,6 +57,8 @@ class Engine:
                     return
                 try:
                     findings = await unit.run(ctx)
+                except asyncio.CancelledError:
+                    raise
                 except Exception:
                     findings = []
             for f in findings:
@@ -66,15 +69,27 @@ class Engine:
                         stop.set()
 
         tasks = [asyncio.create_task(worker(u)) for _, u in units]
-        if tasks:
-            if deadline is not None:
-                timeout = max(0.0, deadline - time.monotonic())
-                _, pending = await asyncio.wait(tasks, timeout=timeout)
-                for t in pending:
-                    t.cancel()
-                if pending:
-                    await asyncio.gather(*pending, return_exceptions=True)
-            else:
-                await asyncio.gather(*tasks)
+        task_cost = {t: u.cost for (_, u), t in zip(units, tasks)}
+        pending = set(tasks)
+        try:
+            while pending:
+                timeout = None
+                if deadline is not None:
+                    timeout = max(0.0, deadline - time.monotonic())
+                done, pending = await asyncio.wait(
+                    pending, timeout=timeout, return_when=asyncio.FIRST_COMPLETED
+                )
+                if not done:  # deadline scaduta: taglia e consegna il meglio-finora
+                    for t in pending:
+                        t.cancel()
+                    break
+                if stop.is_set():
+                    # annulla il lavoro costoso ancora in volo; quello economico chiude
+                    for t in list(pending):
+                        if task_cost[t] >= COSTLY:
+                            t.cancel()
+        finally:
+            if tasks:
+                await asyncio.gather(*tasks, return_exceptions=True)
 
         return RunResult(ctx.store.all(), flag_box["flag"], stop.is_set())

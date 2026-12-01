@@ -87,3 +87,45 @@ def test_max_time_cuts_off(tmp_path):
     res = asyncio.run(Engine(reg, ctx.config).run(ctx))
     assert res.flag is None
     assert "cheap" not in RAN
+
+
+def test_validated_flag_cancels_inflight_costly(tmp_path):
+    import time as _t
+
+    RAN.clear()
+
+    class SlowCostly(BaseUnit):
+        category = "services"
+        cost = 3
+
+        def matches(self, ctx):
+            return 5
+
+        async def run(self, ctx):
+            RAN.append("slow-start")
+            await asyncio.sleep(2.0)
+            RAN.append("slow-end")
+            return []
+
+    class FastFlag(BaseUnit):
+        category = "crypto"
+        cost = 1
+
+        def matches(self, ctx):
+            return 10
+
+        async def run(self, ctx):
+            await asyncio.sleep(0.01)
+            return [Finding("flag{y}", "crypto", "d", "c", None, "r", "TARGET", 0.0)]
+
+    reg = UnitRegistry()
+    reg.register(SlowCostly)
+    reg.register(FastFlag)
+    ctx = _ctx(tmp_path, concurrency=4)
+    t0 = _t.monotonic()
+    res = asyncio.run(Engine(reg, ctx.config).run(ctx))
+    dt = _t.monotonic() - t0
+    assert res.flag == "flag{y}"
+    assert "slow-start" in RAN
+    assert "slow-end" not in RAN
+    assert dt < 1.0

@@ -40,3 +40,16 @@ class FlagMatcher:
             seen.add(value)
             out.append(FlagCandidate(value=value, source=src, validated=validated))
         return out
+
+
+def validated_flags_from_output(matcher: FlagMatcher, text: str, our_input: str) -> list[str]:
+    """Flag validate dall'output di un tool, ESCLUSE quelle echeggiate da un nostro
+    input (comando/header/wordlist): una stringa tipo-flag che abbiamo mandato noi e
+    che riaffiora nell'output non proviene dal bersaglio, quindi non si valida.
+    """
+    our = our_input or ""
+    out: list[str] = []
+    for cand in matcher.scan(text, FlagSource.TARGET):
+        if cand.validated and cand.value not in our and cand.value not in out:
+            out.append(cand.value)
+    return out

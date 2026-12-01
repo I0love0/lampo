@@ -10,7 +10,7 @@ import re
 import time
 
 from lampo.context import TargetKind
-from lampo.flags import FlagSource
+from lampo.flags import validated_flags_from_output
 from lampo.provenance import Finding
 from lampo.units import BaseUnit, register
 
@@ -23,7 +23,7 @@ _FULL = ["-p-", "--open", "-sV", "-T4"]
 @register
 class ServiceScanUnit(BaseUnit):
     category = "services"
-    cost = 2
+    cost = 3  # nmap -p- e' costoso: annullabile dall'early-exit quando arriva un flag
 
     def matches(self, ctx) -> int | None:
         return 9 if ctx.target.kind in (TargetKind.IP, TargetKind.HOST) else None
@@ -54,10 +54,9 @@ class ServiceScanUnit(BaseUnit):
                 findings.append(
                     Finding(key, "services", "nmap", " ".join(cmd), ref, rationale, "TARGET", time.time())
                 )
-            for cand in ctx.flags.scan(res.stdout, FlagSource.TARGET):
-                if cand.validated:
-                    findings.append(
-                        Finding(cand.value, "flag", "nmap", " ".join(cmd), ref,
-                                "flag trovato nell'output di nmap", "TARGET", time.time())
-                    )
+            for value in validated_flags_from_output(ctx.flags, res.stdout, " ".join(cmd)):
+                findings.append(
+                    Finding(value, "flag", "nmap", " ".join(cmd), ref,
+                            "flag nell'output di nmap (non da nostro input)", "TARGET", time.time())
+                )
         return findings

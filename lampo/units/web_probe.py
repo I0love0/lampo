@@ -1,18 +1,20 @@
 """Unit web: fingerprint (whatweb) -> content discovery (feroxbuster) -> nuclei.
 
-Inietta il contesto di autenticazione (cookie/header) nei comandi, cosi' le
-challenge con login restano risolvibili. Ogni output viene scansionato per flag
-(sorgente TARGET).
+Inietta il contesto di autenticazione (cookie, header custom, basic-auth da
+--creds, e path) nei comandi, cosi' le challenge con login restano risolvibili.
+Ogni output viene scansionato per flag, ma una stringa tipo-flag che abbiamo
+mandato noi (header/payload) e che riaffiora NON viene validata.
 """
 
 from __future__ import annotations
 
+import base64
 import re
 import time
 from urllib.parse import urlparse
 
 from lampo.context import TargetKind
-from lampo.flags import FlagSource
+from lampo.flags import validated_flags_from_output
 from lampo.provenance import Finding
 from lampo.units import BaseUnit, register
 
@@ -23,7 +25,7 @@ _URL_RE = re.compile(r"(https?://\S+)")
 @register
 class WebProbeUnit(BaseUnit):
     category = "web"
-    cost = 2
+    cost = 3
 
     def matches(self, ctx) -> int | None:
         if ctx.target.kind is TargetKind.URL or ctx.config.url:
@@ -34,18 +36,31 @@ class WebProbeUnit(BaseUnit):
 
     def _base_url(self, ctx) -> str:
         if ctx.config.url:
-            return ctx.config.url
-        if ctx.target.kind is TargetKind.URL:
-            return ctx.target.raw
-        scheme = "http"
-        host = ctx.target.raw
-        port = f":{ctx.config.port}" if ctx.config.port else ""
-        return f"{scheme}://{host}{port}/"
+            base = ctx.config.url
+        elif ctx.target.kind is TargetKind.URL:
+            base = ctx.target.raw
+        else:
+            port = f":{ctx.config.port}" if ctx.config.port else ""
+            base = f"http://{ctx.target.raw}{port}/"
+        if ctx.config.path:
+            base = base.rstrip("/") + "/" + ctx.config.path.lstrip("/")
+        return base
+
+    def _auth_args(self, ctx) -> list[str]:
+        """Header custom (--header) + basic-auth (--creds) come argomenti -H."""
+        args: list[str] = []
+        for h in ctx.config.header or []:
+            args += ["-H", h]
+        if ctx.config.creds and ":" in ctx.config.creds:
+            token = base64.b64encode(ctx.config.creds.encode()).decode()
+            args += ["-H", f"Authorization: Basic {token}"]
+        return args
 
     async def run(self, ctx) -> list[Finding]:
         url = self._base_url(ctx)
-        findings: list[Finding] = []
         cookie = ctx.config.cookie
+        auth = self._auth_args(ctx)
+        findings: list[Finding] = []
 
         # 1) fingerprint
         whatweb = ["whatweb", url]
@@ -63,7 +78,7 @@ class WebProbeUnit(BaseUnit):
         # 2) content discovery
         wl = ctx.wordlists.get("web_dirs", "small") if ctx.wordlists else None
         if wl is not None:
-            ferox = ["feroxbuster", "-u", url, "-w", str(wl), "--silent"]
+            ferox = ["feroxbuster", "-u", url, "-w", str(wl), "--silent", *auth]
             if cookie:
                 ferox += ["-b", cookie]
             res = await ctx.runner.run(ferox, timeout=600)
@@ -74,7 +89,8 @@ class WebProbeUnit(BaseUnit):
                     if not m:
                         continue
                     path = urlparse(m.group(1)).path or "/"
-                    status = (_STATUS_RE.match(line) or [None, "?"])[1] if _STATUS_RE.match(line) else "?"
+                    sm = _STATUS_RE.match(line)
+                    status = sm.group(1) if sm else "?"
                     findings.append(
                         Finding(path, "web", "feroxbuster", " ".join(ferox), ref,
                                 f"percorso trovato ({status})", "TARGET", time.time())
@@ -82,7 +98,7 @@ class WebProbeUnit(BaseUnit):
                 findings += self._flags(ctx, res.stdout, "feroxbuster", ferox, ref)
 
         # 3) vuln scan
-        nuclei = ["nuclei", "-u", url]
+        nuclei = ["nuclei", "-u", url, *auth]
         if cookie:
             nuclei += ["-H", f"Cookie: {cookie}"]
         res = await ctx.runner.run(nuclei, timeout=600)
@@ -93,11 +109,9 @@ class WebProbeUnit(BaseUnit):
         return findings
 
     def _flags(self, ctx, text, tool, cmd, ref) -> list[Finding]:
-        out = []
-        for cand in ctx.flags.scan(text, FlagSource.TARGET):
-            if cand.validated:
-                out.append(
-                    Finding(cand.value, "flag", tool, " ".join(cmd), ref,
-                            "flag trovato nell'output", "TARGET", time.time())
-                )
-        return out
+        our_input = " ".join(cmd)
+        return [
+            Finding(value, "flag", tool, our_input, ref,
+                    "flag trovato nell'output (non da nostro input)", "TARGET", time.time())
+            for value in validated_flags_from_output(ctx.flags, text, our_input)
+        ]
