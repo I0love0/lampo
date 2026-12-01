@@ -1,0 +1,15 @@
+# Ricette per servizio: comandi di enumerazione suggeriti (eseguiti ai livelli
+# piu' spinti; la scoperta porte con nmap avviene sempre).
+# Placeholder: {target} {url} {userlist} {passlist}
+
+[ssh]
+enum = ["hydra -L {userlist} -P {passlist} -t 4 ssh://{target}"]
+
+[ftp]
+enum = ["hydra -L {userlist} -P {passlist} -t 4 ftp://{target}"]
+
+[http]
+enum = ["whatweb {url}"]
+
+[https]
+enum = ["whatweb {url}"]
