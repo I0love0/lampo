@@ -94,10 +94,15 @@ class WordlistIndex:
             try:
                 with open(path, "rb") as fh:
                     data = tomllib.load(fh)
-                dirs.extend(Path(d) for d in data.get("dirs", []))
-                overrides.update({k: str(v) for k, v in (data.get("roles") or {}).items()})
             except (OSError, tomllib.TOMLDecodeError):
-                pass
+                data = {}
+            # tollera config con tipi sbagliati (anti-obiettivo: niente crash su config errata)
+            raw_dirs = data.get("dirs", [])
+            if isinstance(raw_dirs, list):
+                dirs.extend(Path(d) for d in raw_dirs if isinstance(d, str))
+            raw_roles = data.get("roles")
+            if isinstance(raw_roles, dict):
+                overrides.update({k: str(v) for k, v in raw_roles.items() if isinstance(v, str)})
         if extra_dirs:
             dirs.extend(Path(d) for d in extra_dirs)
         return cls(dirs, overrides)

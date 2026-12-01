@@ -28,3 +28,14 @@ def test_from_config_merges_dirs_and_role_override(tmp_path):
     idx = WordlistIndex.from_config(extra_dirs=[Path("/no/such/dir")], config_path=cfg)
     assert idx.get("web_dirs", "small").name == "common.txt"
     assert str(idx.get("passwords", "small")) == str(custom / "p.txt")  # override vince
+
+
+def test_from_config_tolerates_bad_types(tmp_path):
+    cfg = tmp_path / "wl.toml"
+    cfg.write_text('dirs = "/tmp"\nroles = "nope"\n')  # dirs non-lista, roles non-tabella
+    idx = WordlistIndex.from_config(config_path=cfg)  # non deve sollevare
+    from pathlib import Path
+    assert all(r != Path("/") for r in idx.roots)  # la stringa non viene iterata char-by-char
+    cfg.write_text("dirs = 5\n[roles]\npasswords = 7\n")  # dirs int, override non-stringa
+    idx2 = WordlistIndex.from_config(config_path=cfg)  # non deve sollevare
+    assert "passwords" not in idx2.overrides
