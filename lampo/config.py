@@ -6,6 +6,8 @@ import enum
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from lampo.proxy import canonical
+
 # Regex flag di default: formati CTF comuni. Sovrascrivibile con --flag-format.
 DEFAULT_FLAG_RE = r"(?:flag|FLAG|HTB|THM|CTF)\{[^}]+\}"
 
@@ -50,8 +52,14 @@ class RunConfig:
     select_units: list[str] | None = None
     # tier wordlist globale per-run (GUI/CLI): se valido vince sul tier da livello
     tier: str | None = None
+    # proxy upstream opzionale (es. Burp 127.0.0.1:8080): se dato instrada i tool HTTP
+    proxy: str | None = None
 
     _TIERS = ("small", "medium", "large")
+
+    def __post_init__(self) -> None:
+        if self.proxy:
+            self.proxy = canonical(self.proxy)
 
     def wl_tier(self) -> str:
         """Scaglione wordlist effettivo: `tier` se valido, altrimenti dal livello."""

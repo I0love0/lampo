@@ -47,6 +47,8 @@ def _parse(argv):
     p.add_argument("-o", "--outdir", default=None)
     p.add_argument("--wordlist-dir", action="append", default=[], metavar="DIR",
                    help="cartella wordlist aggiuntiva (ripetibile)")
+    p.add_argument("--proxy", default=None,
+                   help="instrada i tool HTTP via proxy (es. Burp 127.0.0.1:8080)")
     # auto-submit (opt-in): serve almeno --platform + --submit-url
     p.add_argument("--platform", choices=["ctfd", "rctf"], default=None)
     p.add_argument("--submit-url", default=None)
@@ -72,6 +74,7 @@ def main(argv=None) -> int:
         port=ns.port,
         path=ns.path,
         url=ns.url,
+        proxy=ns.proxy,
         platform=ns.platform,
         submit_url=ns.submit_url,
         challenge_id=ns.challenge_id,
