@@ -21,6 +21,7 @@ from lampo.provenance import Store
 from lampo.report import Reporter
 from lampo.runner import ToolRunner
 from lampo.scheduler import Engine
+from lampo.submit import submit_flag
 from lampo.units import discover
 from lampo.wordlists import WordlistIndex
 
@@ -42,6 +43,11 @@ def _parse(argv):
     p.add_argument("--path", default=None)
     p.add_argument("--url", default=None)
     p.add_argument("-o", "--outdir", default=None)
+    # auto-submit (opt-in): serve almeno --platform + --submit-url
+    p.add_argument("--platform", choices=["ctfd", "rctf"], default=None)
+    p.add_argument("--submit-url", default=None)
+    p.add_argument("--challenge-id", default=None)
+    p.add_argument("--submit-token", default=None)
     return p.parse_args(argv)
 
 
@@ -61,6 +67,10 @@ def main(argv=None) -> int:
         port=ns.port,
         path=ns.path,
         url=ns.url,
+        platform=ns.platform,
+        submit_url=ns.submit_url,
+        challenge_id=ns.challenge_id,
+        submit_token=ns.submit_token,
     )
     store = Store(outdir)
     reporter = Reporter()
@@ -77,6 +87,9 @@ def main(argv=None) -> int:
 
     if result.flag:
         print(result.flag)
+        if cfg.platform:
+            res = submit_flag(cfg, result.flag)
+            print(f"submit: {res.status} {res.detail}".rstrip())
         return 0
     print("flag: non disponibile")
     return 2
