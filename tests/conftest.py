@@ -6,8 +6,10 @@ from lampo.runner import ToolResult
 class FakeRunner:
     """Finge l'esecuzione dei tool: ritorna output registrato per nome binario."""
 
-    def __init__(self, outputs: dict[str, str] | None = None, missing: bool = False):
+    def __init__(self, outputs: dict[str, str] | None = None, missing: bool = False,
+                 match: dict[str, str] | None = None):
         self.outputs = outputs or {}
+        self.match = match or {}  # substringa nel comando -> output (controllata prima di cmd[0])
         self.missing = missing
         self.calls: list[list[str]] = []
 
@@ -15,8 +17,11 @@ class FakeRunner:
         self.calls.append(list(cmd))
         if self.missing:
             return ToolResult(cmd, 127, "", "comando non trovato", 0.0, missing=True)
-        out = self.outputs.get(cmd[0], "")
-        return ToolResult(cmd, 0, out, "", 0.1)
+        joined = " ".join(str(c) for c in cmd)
+        for sub, out in self.match.items():
+            if sub in joined:
+                return ToolResult(cmd, 0, out, "", 0.1)
+        return ToolResult(cmd, 0, self.outputs.get(cmd[0], ""), "", 0.1)
 
     def last_cmd_str(self) -> str:
         return " ".join(self.calls[-1]) if self.calls else ""
