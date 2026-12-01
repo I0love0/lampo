@@ -15,6 +15,7 @@ import asyncio
 import time
 from dataclasses import dataclass
 
+from lampo.events import Event
 from lampo.provenance import Finding
 
 COSTLY = 3  # soglia: unit con cost >= COSTLY sono "costose" (annullabili su flag)
@@ -28,15 +29,20 @@ class RunResult:
 
 
 class Engine:
-    def __init__(self, registry, config):
+    def __init__(self, registry, config, emit=None):
         self.registry = registry
         self.config = config
+        self._emit = emit
 
     async def run(self, ctx) -> RunResult:
         units = self.registry.applicable(ctx)
         sem = asyncio.Semaphore(max(1, self.config.concurrency))
         stop = asyncio.Event()
         flag_box: dict[str, str | None] = {"flag": None}
+
+        def emit_ev(kind, **data):
+            if self._emit is not None:
+                self._emit(Event(kind, data))
 
         deadline: float | None = None
         if self.config.max_time is not None:
@@ -55,6 +61,7 @@ class Engine:
             async with sem:
                 if _blocked(unit):
                     return
+                emit_ev("unit_start", category=unit.category, cost=unit.cost)
                 try:
                     findings = await unit.run(ctx)
                 except asyncio.CancelledError:
@@ -63,10 +70,13 @@ class Engine:
                     findings = []
             for f in findings:
                 ctx.store.add(f)
+                emit_ev("finding", value=f.value, category=f.category, tool=f.tool)
                 for cand in ctx.flags.scan(f.value, f.source):
                     if cand.validated:
                         flag_box["flag"] = cand.value
                         stop.set()
+                        emit_ev("flag", value=cand.value)
+            emit_ev("unit_done", category=unit.category)
 
         tasks = [asyncio.create_task(worker(u)) for _, u in units]
         task_cost = {t: u.cost for (_, u), t in zip(units, tasks)}
@@ -92,4 +102,5 @@ class Engine:
             if tasks:
                 await asyncio.gather(*tasks, return_exceptions=True)
 
+        emit_ev("done", flag=flag_box["flag"])
         return RunResult(ctx.store.all(), flag_box["flag"], stop.is_set())
