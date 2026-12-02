@@ -112,3 +112,24 @@ def test_signed_token_is_not_attacked(tmp_path):
     assert not any(f.category == "flag" for f in findings)
     assert not any("--cookie" in str(c) for c in runner.calls)  # nessuna richiesta d'attacco
     assert any("firmato" in f.value for f in findings)
+
+
+# --- Task 4: SQLi nel cookie ----------------------------------------------
+
+def test_sqli_in_cookie_extracts_flag(tmp_path):
+    # Cookie JSON in chiaro così i payload iniettati sono leggibili nel comando.
+    PRE, POST = "zzLAMPzz", "zzPMALzz"
+    runner = FakeRunner(
+        outputs={"curl": "<h1>Welcome 73!</h1>"},  # baseline + tamper: nessun flag
+        match={
+            "group_concat(flag)": "<h1>Welcome flag{c00ki3_sqli_pwn}!</h1>",
+            "table_name='here_is_the_flag'": f"<h1>Welcome {PRE}flag{POST}!</h1>",
+            "group_concat(table_name)": f"<h1>Welcome {PRE}here_is_the_flag,users{POST}!</h1>",
+            "l4mpomark3r": "<h1>Welcome l4mpomark3r!</h1>",
+            "AND 1=1": "<h1>Welcome 73!</h1>",
+            "AND 1=2": "<h1>Welcome !</h1>",
+        },
+    )
+    ctx = _ctx(tmp_path, runner, cookie='login={"ID":73}')
+    findings = asyncio.run(CookieAttackUnit().run(ctx))
+    assert any(f.category == "flag" and "flag{c00ki3_sqli_pwn}" in f.value for f in findings)
