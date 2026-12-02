@@ -72,3 +72,43 @@ def test_provided_cookie_skips_registration(tmp_path):
 def test_curl_missing_no_crash(tmp_path):
     runner = FakeRunner(missing=True)
     assert asyncio.run(CookieAttackUnit().run(_ctx(tmp_path, runner))) == []
+
+
+# --- Task 3: tampering ID (BOLA) -------------------------------------------
+
+HOME_BENIGN = "<h1>Welcome someone!</h1>"
+HOME_ADMIN_FLAG = "<h1>Welcome admin!</h1> flag{b0la_1mp3rs0n4t10n}"
+
+
+def _jwt(payload):
+    import base64
+    import json
+
+    def b(d):
+        return base64.urlsafe_b64encode(json.dumps(d).encode()).decode().rstrip("=")
+
+    return b({"alg": "HS256"}) + "." + b(payload) + ".sig"
+
+
+def test_tampering_finds_flag_via_other_user_id(tmp_path):
+    # Con l'ID forgiato a 1 (eyJJRCI6MX0=) l'endpoint riflette la pagina admin col flag.
+    runner = FakeRunner(outputs={"curl": HOME_BENIGN}, match={"eyJJRCI6MX0": HOME_ADMIN_FLAG})
+    ctx = _ctx(tmp_path, runner, cookie="login=eyJJRCI6NzN9")
+    findings = asyncio.run(CookieAttackUnit().run(ctx))
+    assert any(f.category == "flag" and "flag{b0la_1mp3rs0n4t10n}" in f.value for f in findings)
+
+
+def test_tampering_no_flag_when_responses_uniform(tmp_path):
+    runner = FakeRunner(outputs={"curl": HOME_BENIGN})
+    ctx = _ctx(tmp_path, runner, cookie="login=eyJJRCI6NzN9")
+    findings = asyncio.run(CookieAttackUnit().run(ctx))
+    assert not any(f.category == "flag" for f in findings)
+
+
+def test_signed_token_is_not_attacked(tmp_path):
+    runner = FakeRunner(outputs={"curl": HOME_BENIGN})
+    ctx = _ctx(tmp_path, runner, cookie=f"login={_jwt({'ID': 1})}")
+    findings = asyncio.run(CookieAttackUnit().run(ctx))
+    assert not any(f.category == "flag" for f in findings)
+    assert not any("--cookie" in str(c) for c in runner.calls)  # nessuna richiesta d'attacco
+    assert any("firmato" in f.value for f in findings)
