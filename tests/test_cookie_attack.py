@@ -28,8 +28,8 @@ LOGIN_RESP = (
 )
 
 
-def _ctx(tmp_path, runner, level=Level.SOLVE, url="http://h/", cookie=None):
-    cfg = RunConfig.for_level(level, outdir=tmp_path, flag_format=FLAG_RE, url=url, cookie=cookie)
+def _ctx(tmp_path, runner, level=Level.SOLVE, url="http://h/", cookie=None, path=None):
+    cfg = RunConfig.for_level(level, outdir=tmp_path, flag_format=FLAG_RE, url=url, cookie=cookie, path=path)
     return Ctx(
         Target(url, TargetKind.URL), cfg, Store(tmp_path), runner,
         WordlistIndex.discover([tmp_path]), FlagMatcher(FLAG_RE),
@@ -154,3 +154,43 @@ def test_end_to_end_auto_register_to_flag(tmp_path):
     reg = [c for c in runner.calls if any("register.php" in str(x) for x in c)]
     assert len(reg) == 1  # UNA sola registrazione usa-e-getta
     assert any(f.category == "flag" and "flag{end2end_c00kie}" in f.value for f in findings)
+
+
+# --- Fix pass (revisione) --------------------------------------------------
+
+def test_provided_cookie_attacks_path_endpoint(tmp_path):
+    # Con --cookie + --path, l'endpoint attaccato è base+path (non la landing).
+    runner = FakeRunner(outputs={"curl": "<h1>Welcome 73!</h1>"})
+    ctx = _ctx(tmp_path, runner, cookie="login=eyJJRCI6NzN9", path="home.php")
+    asyncio.run(CookieAttackUnit().run(ctx))
+    joined = "\n".join(" ".join(str(x) for x in c) for c in runner.calls)
+    assert "home.php" in joined
+
+
+def test_auth_header_and_creds_applied_to_requests(tmp_path):
+    runner = FakeRunner(outputs={"curl": "<h1>x</h1>"})
+    ctx = _ctx(tmp_path, runner, cookie="login=eyJJRCI6NzN9")
+    ctx.config.header = ["X-Token: abc"]
+    ctx.config.creds = "user:pass"
+    asyncio.run(CookieAttackUnit().run(ctx))
+    joined = "\n".join(" ".join(str(x) for x in c) for c in runner.calls)
+    assert "X-Token: abc" in joined
+    assert "Authorization: Basic " in joined
+
+
+def test_boolean_oracle_ignores_varying_headers(tmp_path):
+    # Stesso body, header Date diversi tra 1=1 e 1=2 → NON iniettabile → niente nota.
+    h1 = "HTTP/1.1 200 OK\r\nDate: Mon, 01 Jan 2026\r\n\r\n<h1>Welcome 73!</h1>"
+    h2 = "HTTP/1.1 200 OK\r\nDate: Tue, 02 Jan 2026\r\n\r\n<h1>Welcome 73!</h1>"
+    runner = FakeRunner(outputs={"curl": h1}, match={"AND 1=2": h2})
+    ctx = _ctx(tmp_path, runner, cookie='login={"ID":73}')
+    findings = asyncio.run(CookieAttackUnit().run(ctx))
+    assert not any("iniettabile" in f.value for f in findings)
+
+
+def test_target_cookie_prefers_unsigned_over_signed(tmp_path):
+    from lampo.units.cookie_attack import _target_cookie
+    jar = {"sess": _jwt({"ID": 5}), "login": "eyJJRCI6NzN9"}  # firmato prima, non firmato dopo
+    name, tok = _target_cookie(jar)
+    assert name == "login"
+    assert tok.signed is False
