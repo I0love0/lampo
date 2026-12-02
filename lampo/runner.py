@@ -5,7 +5,9 @@ eventi di avanzamento (tool_start/tool_done) e kill del sottoprocesso su cancel.
 from __future__ import annotations
 
 import asyncio
+import os
 import shutil
+import signal
 import time
 from dataclasses import dataclass
 
@@ -36,6 +38,40 @@ class ToolRunner:
         if self._emit is not None:
             self._emit(Event(kind, data))
 
+    @staticmethod
+    async def _terminate(proc) -> None:
+        """Uccide il sottoprocesso E tutti i suoi figli (process group) e ne fa il
+        reap senza restare appeso.
+
+        `proc.kill()` colpisce solo il leader diretto: tool come hydra/sqlmap
+        generano figli che sopravvivrebbero (continuando a colpire il bersaglio) e
+        terrebbero aperte le pipe stdout/stderr, facendo restare appeso per sempre
+        il drain successivo. Si uccide quindi l'intero gruppo con `killpg`, e il
+        reap del leader ha comunque un tetto di tempo.
+        """
+        pgid = None
+        if hasattr(os, "killpg"):
+            try:
+                pgid = os.getpgid(proc.pid)
+            except (ProcessLookupError, OSError):
+                pgid = None
+        killed_group = False
+        if pgid is not None:
+            try:
+                os.killpg(pgid, signal.SIGKILL)
+                killed_group = True
+            except (ProcessLookupError, PermissionError, OSError):
+                killed_group = False
+        if not killed_group:
+            try:
+                proc.kill()
+            except ProcessLookupError:
+                pass
+        try:
+            await asyncio.wait_for(proc.wait(), timeout=5)
+        except (asyncio.TimeoutError, OSError):
+            pass
+
     async def run(self, cmd: list[str], timeout: float) -> ToolResult:
         key = tuple(cmd)
         if self.cache is not None and key in self.cache:
@@ -54,6 +90,7 @@ class ToolRunner:
                 *cmd,
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.PIPE,
+                start_new_session=True,  # gruppo proprio: permette il killpg dell'intero albero
             )
         except (FileNotFoundError, PermissionError) as exc:
             self._emit_ev("tool_done", tool=cmd[0], returncode=127, timed_out=False, missing=True)
@@ -62,22 +99,14 @@ class ToolRunner:
         try:
             out, err = await asyncio.wait_for(proc.communicate(), timeout=timeout)
         except asyncio.TimeoutError:
-            proc.kill()
-            try:
-                await proc.communicate()
-            except Exception:
-                pass
+            await self._terminate(proc)
             self._emit_ev("tool_done", tool=cmd[0], returncode=-9, timed_out=True, missing=False)
             return self._store(
                 key, ToolResult(cmd, -9, "", "", time.monotonic() - start, timed_out=True)
             )
         except asyncio.CancelledError:
-            # Annullati: non lasciare orfano il sottoprocesso.
-            proc.kill()
-            try:
-                await proc.wait()
-            except Exception:
-                pass
+            # Annullati: non lasciare orfani né il sottoprocesso né i suoi figli.
+            await self._terminate(proc)
             raise
 
         res = ToolResult(
