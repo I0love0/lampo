@@ -133,3 +133,24 @@ def test_sqli_in_cookie_extracts_flag(tmp_path):
     ctx = _ctx(tmp_path, runner, cookie='login={"ID":73}')
     findings = asyncio.run(CookieAttackUnit().run(ctx))
     assert any(f.category == "flag" and "flag{c00ki3_sqli_pwn}" in f.value for f in findings)
+
+
+# --- Task 5: integrazione end-to-end --------------------------------------
+
+def test_end_to_end_auto_register_to_flag(tmp_path):
+    # Catena completa: landing (login+register) → register (una volta) → login 302
+    # con cookie base64 {"ID":73} → home.php; forgiando ID=1 (eyJJRCI6MX0=) esce il flag.
+    home_admin = "<h1>Welcome admin!</h1> flag{end2end_c00kie}"
+    runner = FakeRunner(
+        outputs={"curl": LANDING},
+        match={
+            "register.php": REGISTER_RESP,
+            "login.php": LOGIN_RESP,          # Set-Cookie: login=eyJJRCI6NzN9 / Location: home.php
+            "eyJJRCI6MX0": home_admin,         # home.php con ID=1 forgiato → flag
+            "home.php": "<h1>Welcome someone!</h1>",  # home.php con altri ID → benigno
+        },
+    )
+    findings = asyncio.run(CookieAttackUnit().run(_ctx(tmp_path, runner)))  # niente cookie → auto-registrazione
+    reg = [c for c in runner.calls if any("register.php" in str(x) for x in c)]
+    assert len(reg) == 1  # UNA sola registrazione usa-e-getta
+    assert any(f.category == "flag" and "flag{end2end_c00kie}" in f.value for f in findings)
