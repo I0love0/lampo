@@ -1,0 +1,173 @@
+"""Unit di attacco ai cookie di sessione (Fase E), attiva a solve/aggressive.
+
+Si procura una sessione (cookie fornito con --cookie, oppure auto-registrazione di
+un account usa-e-getta + login), riconosce un token di sessione decodificabile e
+**non firmato**, e lo attacca in modo deterministico: tampering dell'ID
+(impersonazione) e SQLi nel valore del cookie. I flag sono validati da
+`harvest_flags` (source==TARGET). Non distruttivo: una sola registrazione, attacchi
+di sola lettura (GET), payload fissi.
+"""
+
+from __future__ import annotations
+
+import json
+import random
+import re
+import time
+from urllib.parse import urljoin, urlparse
+
+from lampo.config import Level
+from lampo.context import TargetKind
+from lampo.harvest import harvest_flags
+from lampo.provenance import Finding
+from lampo.proxy import proxy_args
+from lampo.token import Token, decode_token, encode_token, int_fields, set_field
+from lampo.units import BaseUnit, register
+from lampo.units.web_exploit import _parse_login_form
+
+_REGISTER_RE = re.compile(
+    r"""(?:href|action)\s*=\s*["']([^"']*(?:register|signup|sign[-_]?up)[^"']*)["']""",
+    re.IGNORECASE,
+)
+
+
+def _parse_set_cookie(headers: str) -> dict[str, str]:
+    jar: dict[str, str] = {}
+    for line in (headers or "").splitlines():
+        if line.lower().startswith("set-cookie:"):
+            kv = line.split(":", 1)[1].strip().split(";", 1)[0]
+            if "=" in kv:
+                k, v = kv.split("=", 1)
+                jar[k.strip()] = v.strip()
+    return jar
+
+
+def _parse_location(headers: str) -> str | None:
+    for line in (headers or "").splitlines():
+        if line.lower().startswith("location:"):
+            return line.split(":", 1)[1].strip()
+    return None
+
+
+def _parse_cookie_string(s: str) -> dict[str, str]:
+    jar: dict[str, str] = {}
+    for part in (s or "").split(";"):
+        part = part.strip()
+        if "=" in part:
+            k, v = part.split("=", 1)
+            jar[k.strip()] = v.strip()
+    return jar
+
+
+def _cookie_header(jar: dict[str, str]) -> str:
+    return "; ".join(f"{k}={v}" for k, v in jar.items())
+
+
+def _find_register(html: str, base: str) -> str | None:
+    m = _REGISTER_RE.search(html or "")
+    return urljoin(base, m.group(1)) if m else None
+
+
+def _target_cookie(jar: dict[str, str]) -> tuple[str, Token] | None:
+    """Il cookie bersaglio: il primo che decodifica a token; preferisci quello con
+    un campo intero (iniettabile/manomettibile)."""
+    fallback: tuple[str, Token] | None = None
+    for name, val in jar.items():
+        tok = decode_token(val)
+        if tok is None:
+            continue
+        if int_fields(tok.obj):
+            return name, tok
+        if fallback is None:
+            fallback = (name, tok)
+    return fallback
+
+
+@register
+class CookieAttackUnit(BaseUnit):
+    """Attacco ai cookie di sessione: token non firmato → tampering ID + SQLi."""
+
+    category = "web"
+    cost = 4
+    label = "Attacco cookie"
+    description = "Token di sessione non firmato: impersonazione (ID) e SQLi nel cookie."
+
+    def matches(self, ctx) -> int | None:
+        if ctx.config.level == Level.SAFE:
+            return None
+        if ctx.target.kind is TargetKind.URL or ctx.config.url:
+            return 7
+        if ctx.target.kind in (TargetKind.IP, TargetKind.HOST):
+            return 5
+        return None
+
+    def _base_url(self, ctx) -> str:
+        if ctx.config.url:
+            return ctx.config.url
+        if ctx.target.kind is TargetKind.URL:
+            return ctx.target.raw
+        port = f":{ctx.config.port}" if ctx.config.port else ""
+        return f"http://{ctx.target.raw}{port}/"
+
+    async def _get(self, ctx, url: str, jar: dict[str, str]):
+        cmd = ["curl", "-s", "-i", url, *proxy_args("curl", ctx.config.proxy)]
+        if jar:
+            cmd += ["--cookie", _cookie_header(jar)]
+        return await ctx.runner.run(cmd, timeout=60)
+
+    async def _acquire_session(self, ctx) -> tuple[dict[str, str], str] | None:
+        base = self._base_url(ctx)
+        # Ramo "cookie fornito": l'utente punta --url/--path alla pagina autenticata.
+        if ctx.config.cookie:
+            jar = _parse_cookie_string(ctx.config.cookie)
+            return (jar, base) if jar else None
+
+        landing = await ctx.runner.run(
+            ["curl", "-s", "-i", base, *proxy_args("curl", ctx.config.proxy)], timeout=60)
+        if landing.missing:
+            return None
+        login = _parse_login_form(landing.stdout)
+        reg_url = _find_register(landing.stdout, base)
+        if not login or not reg_url:
+            return None  # senza registrazione non possiamo procurarci una sessione
+
+        user = f"lampo_{random.randint(100000, 999999)}"
+        pw = f"Lampo_{random.randint(100000, 999999)}"
+        body = f"{login['user_field']}={user}&{login['pass_field']}={pw}"
+        await ctx.runner.run(
+            ["curl", "-s", "-i", "-d", body + "&register=", reg_url,
+             *proxy_args("curl", ctx.config.proxy)], timeout=60)
+
+        login_url = urljoin(base, login["action"])
+        res = await ctx.runner.run(
+            ["curl", "-s", "-i", "-d", body + "&login=", login_url,
+             *proxy_args("curl", ctx.config.proxy)], timeout=60)
+        if res.missing:
+            return None
+        jar = _parse_set_cookie(res.stdout)
+        if not jar:
+            return None
+        loc = _parse_location(res.stdout)
+        endpoint = urljoin(base, loc) if loc else base
+        return jar, endpoint
+
+    async def run(self, ctx) -> list[Finding]:
+        sess = await self._acquire_session(ctx)
+        if sess is None:
+            return []
+        jar, endpoint = sess
+        target = _target_cookie(jar)
+        if target is None:
+            return []
+        name, tok = target
+
+        findings: list[Finding] = []
+        if not tok.signed:
+            findings.append(Finding(
+                value=f"cookie di sessione non firmato: {name}={json.dumps(tok.obj, separators=(',', ':'))}",
+                category="meta", tool="cookie", command="", output_ref=None,
+                rationale="token decodificabile e non firmato: manomettibile/iniettabile",
+                source="META", ts=time.time(),
+            ))
+        # Attacchi (Task 3/4): tampering + SQLi vengono agganciati qui.
+        return findings

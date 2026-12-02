@@ -21,6 +21,7 @@ _UNIT_MODULES = (
     "forensics",
     "binary",
     "web_exploit",
+    "cookie_attack",
 )
 
 
