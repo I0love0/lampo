@@ -6,3 +6,6 @@ reports/
 loot/
 .pytest_cache/
 *.egg-info/
+
+# Config di sessione Claude Code
+.claude/
