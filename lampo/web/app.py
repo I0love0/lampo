@@ -24,6 +24,7 @@ _UNIT_INFO = {
     "ServiceScanUnit": ("Scansione servizi", "nmap a due fasi: porte e servizi"),
     "WebProbeUnit": ("Enumerazione web", "whatweb, content discovery, nuclei"),
     "WebExploitUnit": ("Exploit web", "sqlmap, hydra, upload→webshell (da solve)"),
+    "CookieAttackUnit": ("Attacco cookie", "Token di sessione non firmato: impersonazione (ID) e SQLi nel cookie."),
     "StegoUnit": ("Steganografia", "exiftool/strings/binwalk/steghide/zsteg/LSB"),
     "ForensicsUnit": ("Forensics", "binwalk/foremost carving, tshark (pcap)"),
     "BinaryTriageUnit": ("Binary triage", "file/checksec/strings/nm/radare2 (assistito)"),

@@ -134,6 +134,10 @@ def test_api_units_lists_categories(tmp_path):
     names = {u["name"] for u in units}
     assert {"DecoderChainUnit", "WebProbeUnit", "StegoUnit"} <= names
     assert all("category" in u and "label" in u for u in units)
+    # La nuova unit deve avere label/descrizione leggibili nella GUI (non il nome classe).
+    info = {u["name"]: u for u in units}
+    assert info["CookieAttackUnit"]["label"] == "Attacco cookie"
+    assert info["CookieAttackUnit"]["description"]
 
 
 def test_registry_select_forces_unit():
